@@ -4,9 +4,9 @@ Projet Back-End Python, TD EPSI Toulouse BAC+3 (M. Makhlouf), 2026 / 2027.
 
 ## Équipe
 
-- Honoré [À COMPLÉTER : NOM et rôle]
-- Elisa [À COMPLÉTER : NOM et rôle]
-- Soufiane [À COMPLÉTER : NOM et rôle]
+- Honoré AVEKOR – chef de projet technique (pilotage des agents Claude Code, vérification des checkpoints, Git / GitHub), référent `metier.py`, `database.py`, `schema.sql`
+- Elisa JARD – Product Owner de l'équipe (backlog, règles de gestion, recette), référente `validation.py` et `csv_service.py`
+- Soufiane Rafiq – responsable qualité (tests pytest, mutation, tickets QA-01 et QA-02), référent `main.py` et `tests/`
 
 ## Présentation
 
