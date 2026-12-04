@@ -136,8 +136,13 @@ def enregistrer_vente(connexion, reference, quantite):
         # Pas de vente enregistrée sans baisse du stock : on annule tout, puis main.py affiche l'erreur
         connexion.rollback()
         raise
-    alerte = nouveau_stock <= produit["seuil_alerte"]  # RG6 : <= et non <
+    alerte = est_en_alerte(nouveau_stock, produit["seuil_alerte"])
     return montant, nouveau_stock, alerte
+
+
+def est_en_alerte(quantite, seuil_alerte):
+    """RG6 : vrai si le stock a atteint ou passé le seuil (réutilisé par l'affichage du menu)."""
+    return quantite <= seuil_alerte  # <= et non < : à 5 pour un seuil de 5, on recommande déjà
 
 
 def _verifier_vente(connexion, reference, quantite):

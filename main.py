@@ -8,6 +8,7 @@ Remarque : tant que get_connexion() et initialiser_base() ne sont pas écrites (
 lancer ce fichier s'arrête sur NotImplementedError. C'est normal.
 """
 import sqlite3
+import sys
 
 import database
 import metier
@@ -15,28 +16,52 @@ from metier import ErreurMetier
 from validation import ErreurValidation
 
 
+LARGEUR_NOM = 30  # largeur de la colonne « Nom » du tableau des produits
+
+
 def afficher_produits(produits):
     """Affiche une liste de produits sous forme de tableau aligné (f-strings)."""
-    # Version simple de l'étape 5, reprise à l'étape 8.
-    # :<n aligne à gauche (texte), :>n à droite (nombres) sur n caractères.
-    print(f"{'Réf.':<8}{'Nom':<32}{'Catégorie':<14}{'Prix':>9}{'Qté':>6}")
-    print("-" * 69)
+    if not produits:
+        print("Aucun produit à afficher.")
+        return
+    # :<n aligne à gauche (texte), :>n à droite (nombres) sur n caractères
+    print(f"{'Réf.':<8}{'Nom':<{LARGEUR_NOM}}{'Catégorie':<14}"
+          f"{'Prix':>9}{'Qté':>6}{'Seuil':>7}")
+    print("-" * (LARGEUR_NOM + 47))  # 8 + 14 + 9 + 6 + 7 + 3 (repère) = 47
     for p in produits:
-        print(f"{p['reference']:<8}{p['nom'][:31]:<32}{p['categorie']:<14}"
-              f"{p['prix']:>9.2f}{p['quantite']:>6}")
-    print(f"{len(produits)} produit(s).")
+        # Repère « ! » : la décision RG6 reste dans metier, main ne fait qu'afficher
+        repere = "  !" if metier.est_en_alerte(p["quantite"], p["seuil_alerte"]) else ""
+        print(f"{p['reference']:<8}{_tronquer(p['nom'], LARGEUR_NOM - 2):<{LARGEUR_NOM}}"
+              f"{p['categorie']:<14}{p['prix']:>9.2f}{p['quantite']:>6}"
+              f"{p['seuil_alerte']:>7}{repere}")
+    print(f"{len(produits)} produit(s). ! = stock au seuil d'alerte ou en dessous.")
+
+
+def _tronquer(texte, largeur):
+    """Coupe un texte trop long et ajoute « ... » pour ne pas décaler les colonnes suivantes."""
+    if len(texte) <= largeur:
+        return texte
+    return texte[:largeur - 3] + "..."
 
 
 def saisir_entier(message):
     """Redemande la saisie tant que l'utilisateur ne tape pas un nombre entier."""
-    # Version simple de l'étape 6, reprise à l'étape 8.
     while True:
         saisie = input(message).strip()
         try:
             return int(saisie)
         except ValueError:
-            # int("abc") ou int("2.5") lève ValueError : on redemande au lieu de planter
-            print(f"« {saisie} » n'est pas un nombre entier, recommencez.")
+            # int("abc"), int("2.5") ou int("") lèvent ValueError : on redemande au lieu de planter
+            print(_message_entier_invalide(saisie))
+
+
+def _message_entier_invalide(saisie):
+    """Explique pourquoi la saisie n'est pas un entier (vide, décimal ou texte)."""
+    if saisie == "":
+        return "Saisie vide : tapez un nombre entier (ex. 5)."
+    if "." in saisie or "," in saisie:
+        return f"« {saisie} » est un nombre décimal : tapez un nombre entier (ex. 5)."
+    return f"« {saisie} » n'est pas un nombre entier : tapez un nombre entier (ex. 5)."
 
 
 def choix_rechercher(connexion):
@@ -170,8 +195,25 @@ def menu():
 
 
 def main():
+    # Sous Windows, une sortie redirigée (tube, subprocess) est en cp1252 : « É » et « € »
+    # seraient abîmés. On force l'UTF-8 dans les deux sens (stdin : saisie « écran »).
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdin.reconfigure(encoding="utf-8")
     connexion = database.get_connexion()
     database.initialiser_base(connexion)
+    try:
+        boucle_menu(connexion)
+    except (EOFError, KeyboardInterrupt):
+        # Fin de l'entrée standard (tube vide) ou Ctrl+C : on quitte proprement, sans traceback
+        print()
+    finally:
+        # Une transaction non validée est abandonnée par close() : la base reste cohérente
+        connexion.close()
+    print("Au revoir !")
+
+
+def boucle_menu(connexion):
+    """Affiche le menu et exécute les choix jusqu'à « 0 » ; une erreur prévue ne l'arrête pas."""
     while True:
         choix = menu()
         try:
@@ -211,8 +253,6 @@ def main():
         except sqlite3.Error as e:
             connexion.rollback()
             print(f"Erreur de base de données : {e}")
-    connexion.close()
-    print("Au revoir !")
 
 
 if __name__ == "__main__":
