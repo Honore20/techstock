@@ -25,7 +25,19 @@ FOURNISSEUR_DEFAUT = "Inconnu"
 # apparaissent avec et sans accent, ou sans majuscule (ex. "cable", "audio").
 # Pensez aussi aux variantes sans accent des catégories accentuées.
 CATEGORIES = {
+    "périphérique": "Périphérique",
+    "peripherique": "Périphérique",
     "écran": "Écran",
     "ecran": "Écran",
-    # ...
+    "câble": "Câble",
+    "cable": "Câble",
+    "stockage": "Stockage",
+    "audio": "Audio",
+    "réseau": "Réseau",
+    "reseau": "Réseau",
+    "composant": "Composant",
+    "accessoire": "Accessoire",
+    "impression": "Impression",
+    "énergie": "Énergie",
+    "energie": "Énergie",
 }

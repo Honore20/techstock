@@ -152,7 +152,157 @@ connexion (dans `get_connexion`). Le `schema.sql` lui-même sera écrit par le d
 
 ## 7. Validation : tableau de décision et cas de test
 
-(étape 4, à compléter par le QA)
+Section rédigée par la QA (Jordan) à l'étape 4, à partir des docstrings de `validation.py` et `metier.py`,
+de `config.py` et de `data/produits.csv`. Principe (RG8) : on **corrige** quand la correction est
+certaine et sans perte d'information, on **rejette** sinon, avec une raison lisible par le gérant.
+Les identifiants `VAL-xx` seront repris (ou rattachés aux identifiants DON / FON / CSV de la partie 7)
+dans la suite pytest de l'étape 9.
+
+### 7.1 Tableau de décision
+
+| Valeur rencontrée | Corriger ou rejeter ? | Comment / pourquoi (règle, fonction du kit) |
+|---|---|---|
+| `  Webcam HD 1080p  ` (espaces autour du nom, REF010) | Corriger | `nettoyer_texte` retire les espaces superflus → `Webcam HD 1080p`. Le sens du nom ne change pas. |
+| `7,50` (virgule décimale, REF006) | Corriger | `convertir_prix` remplace `,` par `.` avant `float()` → 7.5 (RG2, exemple de la docstring). |
+| prix vide (REF008, ligne 9) | Rejeter | On ne peut pas deviner un prix : `convertir_prix("")` lève `ErreurValidation("prix manquant")` (docstring), RG2 + RG8. |
+| prix `abc` (REF017, ligne 19) | Rejeter | `float("abc")` lève `ValueError`, transformée par `convertir_prix` en `ErreurValidation` (« prix non numérique »), RG2. |
+| prix `-59.00` (REF025, ligne 27) | Rejeter | Prix négatif interdit (RG2) : `convertir_prix` lève `ErreurValidation`. Corriger en 59.00 serait une supposition. |
+| quantité `-4` (REF009, ligne 10) | Rejeter | RG2 quantité entier ≥ 0 : `convertir_entier(valeur, "quantite", minimum=0)` lève `ErreurValidation`. |
+| catégorie `cable` (REF006) ; idem `audio` (REF012), `ecran` | Corriger | `normaliser_categorie` compare sans accents ni casse grâce à `validation.sans_accents` (NFD + retrait des accents + minuscules) avec les clés de `config.CATEGORIES` → `Câble`, `Audio`, `Écran`. La correspondance est sûre car listée dans la config. |
+| seuil d'alerte vide (REF028) | Corriger (valeur par défaut) | RG3 : `convertir_entier(valeur, "seuil_alerte", defaut=config.SEUIL_ALERTE_DEFAUT)` → 5. |
+| fournisseur vide (REF030) | Corriger (valeur par défaut) | RG3 : dans `valider_produit`, `nettoyer_texte(...)` vide → `config.FOURNISSEUR_DEFAUT` = `Inconnu`. |
+| référence déjà vue (REF005, ligne 18) | Rejeter la 2e occurrence | RG1 : `importer_produits` garde un `set` des références acceptées ; la 1re occurrence est importée, la 2e part dans les rejets (« référence en double »). Ce n'est pas `valider_produit` (une ligne seule ne connaît pas les autres). |
+| ligne avec 4 colonnes au lieu de 7 (REF031, ligne 33) | Rejeter | `csv.DictReader` met `None` (et non `""`) dans les colonnes manquantes (vérifié à l'étape 3). Premier contrôle de `valider_produit` : la fonction privée `validation._verifier_ligne_complete` lève `ErreurValidation(« ligne incomplète : 4 colonnes au lieu de 7 (manquantes : quantite, seuil_alerte, fournisseur) »)` dès qu'une colonne attendue vaut `None`. Docstring de `valider_produit` : « une ligne incomplète contient des valeurs None ». |
+| prix `nan` / `inf` (piège du support) | Rejeter | `float("nan")` et `float("inf")` ne lèvent pas d'erreur ; `convertir_prix` doit tester `math.isfinite(prix)` et lever `ErreurValidation` (docstring). Aucun cas dans le fichier, mais testé en unitaire. |
+| référence vide (Onduleur, ligne 28) | Rejeter | Sans référence, le produit n'est pas identifiable (RG1) : `valider_produit` lève `ErreurValidation("référence manquante")`. |
+| nom vide (REF013, ligne 14) | Rejeter | `valider_produit` lève `ErreurValidation("nom manquant")`. |
+| colonne `prix` absente de l'en-tête | Rejeter le fichier entier | `lire_csv_verifie` lève `ErreurMetier` en nommant la colonne manquante ; on n'importe rien (base intacte). |
+
+### 7.2 Résultat attendu de l'import de `data/produits.csv`
+
+Vérifié par la QA avec un script Python en lecture seule (`csv.DictReader`, `encoding="utf-8"`,
+`enumerate(lignes, start=2)`) : **32 lignes de données, 24 valides, 8 rejets**.
+
+Rejets attendus dans `exports/rejets_produits.csv` (numéro de ligne du fichier, en-tête = ligne 1) :
+
+| Ligne | Référence | Raison attendue | Fonction qui rejette |
+|---|---|---|---|
+| 9 | REF008 | prix manquant | `convertir_prix` |
+| 10 | REF009 | quantité négative (-4) | `convertir_entier` |
+| 14 | REF013 | nom manquant | `valider_produit` |
+| 18 | REF005 | référence en double (2e occurrence) | `importer_produits` (set) |
+| 19 | REF017 | prix non numérique (`abc`) | `convertir_prix` |
+| 27 | REF025 | prix négatif (-59.00) | `convertir_prix` |
+| 28 | (vide) | référence manquante (Onduleur 1000 VA) | `valider_produit` |
+| 33 | REF031 | ligne incomplète : 4 colonnes au lieu de 7 (manquantes : quantite, seuil_alerte, fournisseur) | `_verifier_ligne_complete` via `valider_produit` |
+
+Corrections attendues (lignes importées, pas rejetées) :
+
+| Référence | Valeur brute | Valeur attendue après validation |
+|---|---|---|
+| REF006 | prix `7,50`, catégorie `cable` | prix 7.5, catégorie `Câble` |
+| REF010 | nom `  Webcam HD 1080p  ` | `Webcam HD 1080p` |
+| REF012 | catégorie `audio` | `Audio` |
+| REF028 | seuil vide | seuil 5 |
+| REF030 | fournisseur vide | `Inconnu` |
+
+Catégories rencontrées : Périphérique, Écran, Câble, Stockage, Audio, Réseau, Composant, Accessoire,
+Impression, Énergie, plus les variantes `cable`, `audio` et `ecran` (cette dernière sur la ligne 33,
+rejetée pour une autre raison). `config.CATEGORIES` doit aussi contenir les variantes sans accent des
+catégories accentuées (`peripherique`, `reseau`, `energie`, `ecran`, `cable`).
+
+### 7.3 Cas de test unitaires
+
+Notation : « Erreur » = lève `ErreurValidation` (le message doit être compréhensible). Les cas marqués
+**limite** sont des cas aux bornes ou des pièges.
+
+`nettoyer_texte`
+
+| ID | Objectif | Entrée | Résultat attendu |
+|---|---|---|---|
+| VAL-01 | `None` ne plante pas (**limite**) | `None` | `""` |
+| VAL-02 | espaces autour supprimés | `"  Webcam HD 1080p  "` | `"Webcam HD 1080p"` |
+| VAL-03 | chaîne d'espaces seulement (**limite**) | `"   "` | `""` |
+| VAL-04 | espaces internes gardés (décision D1) | `"  Webcam   HD  "` | `"Webcam   HD"` |
+
+`convertir_prix` (RG2)
+
+| ID | Objectif | Entrée | Résultat attendu |
+|---|---|---|---|
+| VAL-10 | prix nominal | `"19.90"` | `19.9` |
+| VAL-11 | virgule décimale corrigée | `"7,50"` | `7.5` |
+| VAL-12 | espaces autour | `" 12.5 "` | `12.5` |
+| VAL-13 | prix nul accepté, borne RG2 (**limite**) | `"0"` | `0.0` |
+| VAL-14 | arrondi au centime (**limite**) | `"19.999"` | `20.0` |
+| VAL-15 | prix vide | `""` | Erreur « prix manquant » |
+| VAL-16 | `None` (colonne absente) (**limite**) | `None` | Erreur « prix manquant » (pas de `AttributeError`) |
+| VAL-17 | texte non numérique | `"abc"` | Erreur |
+| VAL-18 | prix négatif | `"-59"` et `"-59.00"` | Erreur |
+| VAL-19 | piège `nan` (**limite**) | `"nan"` (et `"NaN"`) | Erreur |
+| VAL-20 | piège `inf` (**limite**) | `"inf"` et `"-inf"` | Erreur |
+
+`convertir_entier(valeur, champ, defaut=None, minimum=0)` (RG2, RG3)
+
+| ID | Objectif | Entrée | Résultat attendu |
+|---|---|---|---|
+| VAL-30 | entier nominal | `("45", "quantite")` | `45` |
+| VAL-31 | borne minimum incluse (**limite**) | `("0", "quantite")` | `0` |
+| VAL-32 | sous le minimum | `("-4", "quantite")` | Erreur, message contenant `quantite` |
+| VAL-33 | vide avec défaut (RG3) | `("", "seuil_alerte", defaut=5)` | `5` |
+| VAL-34 | vide sans défaut | `("", "quantite")` | Erreur (valeur manquante) |
+| VAL-35 | `None` sans défaut (ligne incomplète) (**limite**) | `(None, "quantite")` | Erreur, pas de `TypeError` / `AttributeError` |
+| VAL-36 | texte non entier | `("abc", "quantite")` et `("2.5", "quantite")` | Erreur |
+| VAL-37 | minimum paramétré (servira aux ventes) (**limite**) | `("0", "quantite", minimum=1)` | Erreur |
+| VAL-38 | espaces autour | `(" 7 ", "quantite")` | `7` |
+
+`normaliser_categorie`
+
+| ID | Objectif | Entrée | Résultat attendu |
+|---|---|---|---|
+| VAL-40 | variante sans accent + espaces | `" ecran "` | `"Écran"` |
+| VAL-41 | variante minuscule sans accent | `"cable"` | `"Câble"` |
+| VAL-42 | casse différente | `"AUDIO"` | `"Audio"` |
+| VAL-46 | casse et accents mélangés (`sans_accents`) | `"ÉCRAN"`, `"Ecran"`, `"RESEAU"` | `"Écran"`, `"Écran"`, `"Réseau"` |
+| VAL-47 | `sans_accents` seule | `"  Écran "` | `"ecran"` |
+| VAL-43 | forme officielle inchangée | `"Périphérique"` | `"Périphérique"` |
+| VAL-44 | catégorie inconnue (docstring : « Catégorie inconnue -> ErreurValidation ») | `"Jouets"` | Erreur |
+| VAL-45 | vide / `None` (**limite**) | `""` et `None` | Erreur |
+
+`valider_produit` (ligne = dictionnaire de 7 clés, valeurs `str` ou `None`)
+
+| ID | Objectif | Entrée | Résultat attendu |
+|---|---|---|---|
+| VAL-50 | ligne valide typée | ligne REF001 (`"19.90"`, `"45"`, …) | dict de 7 clés exactement, `prix` float 19.9, `quantite` int 45, `seuil_alerte` int |
+| VAL-51 | corrections cumulées | ligne REF006 (`"7,50"`, `"cable"`) | `prix` 7.5, `categorie` `"Câble"` |
+| VAL-52 | référence en majuscules | référence `" ref001 "` | `reference` = `"REF001"` |
+| VAL-53 | RG3 seuil | `seuil_alerte` = `""` | `seuil_alerte` = 5 |
+| VAL-54 | RG3 fournisseur | `fournisseur` = `""` | `fournisseur` = `"Inconnu"` |
+| VAL-55 | nom vide | `nom` = `""` | Erreur « nom manquant » |
+| VAL-56 | référence vide | `reference` = `""` | Erreur « référence manquante » |
+| VAL-57 | ligne incomplète (**limite**) | ligne REF031 : `quantite`, `seuil_alerte`, `fournisseur` = `None` | Erreur « ligne incomplète : 4 colonnes au lieu de 7 (manquantes : quantite, seuil_alerte, fournisseur) », levée par `_verifier_ligne_complete`, jamais de `TypeError` / `AttributeError` |
+| VAL-59 | ordre des contrôles (décision D2) | référence vide **et** prix `abc` | Erreur « référence manquante » (la référence est contrôlée avant le prix) |
+| VAL-58 | nouveau dictionnaire (**limite**) | ligne REF010 avec espaces | ligne d'origine inchangée (`"  Webcam HD 1080p  "`), objet retourné différent |
+
+`metier.lire_csv_verifie` et `metier.importer_produits` (avec `tmp_path` à l'étape 9)
+
+| ID | Objectif | Entrée | Résultat attendu |
+|---|---|---|---|
+| VAL-60 | colonne manquante | CSV sans colonne `prix` | `ErreurMetier` dont le message contient `prix` |
+| VAL-61 | en-tête seul (**limite**) | CSV avec en-tête seulement | 0 produit importé, 0 rejet, `rejets_produits.csv` écrit avec son en-tête |
+| VAL-62 | fichier réel | `data/produits.csv` | `(24, rejets)` avec `len(rejets) == 8`, lignes 9, 10, 14, 18, 19, 27, 28, 33 |
+| VAL-63 | doublon | 2 lignes valides `REF005` | 1 importée, la 2e rejetée « référence en double » |
+
+### 7.4 Décisions prises (anciennes questions ouvertes)
+
+- **D1 (ex-Q1) – espaces internes** : tranché par la session principale. `nettoyer_texte` fait
+  seulement `strip()` : les espaces autour sont retirés, les espaces internes sont gardés
+  (`"  Webcam   HD  "` → `"Webcam   HD"`). Cas VAL-02 et VAL-04.
+- **D2 (ex-Q2) – ordre des contrôles dans `valider_produit`** : d'abord
+  `_verifier_ligne_complete` (une colonne attendue à `None` → « ligne incomplète »), puis référence,
+  nom, catégorie, prix, quantité, seuil, fournisseur. Première erreur rencontrée = raison du rejet.
+  Cas VAL-57 et VAL-59.
+- **Catégories** : `normaliser_categorie` compare sans accents ni casse avec la nouvelle fonction
+  `validation.sans_accents`. Cas VAL-40 à VAL-47.
 
 ## 8. Pseudo-code de enregistrer_vente
 

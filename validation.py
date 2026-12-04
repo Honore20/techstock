@@ -4,6 +4,9 @@ Règle : aucune lecture de fichier, aucun accès à la base ici.
 Chaque fonction reçoit des chaînes de caractères brutes et retourne une valeur propre,
 ou lève ErreurValidation avec un message compréhensible par le gérant.
 """
+import math
+import unicodedata
+
 import config
 
 
@@ -13,8 +16,12 @@ class ErreurValidation(Exception):
 
 def nettoyer_texte(valeur):
     """Retourne la chaîne sans espaces superflus. None devient "" (chaîne vide)."""
-    # TODO (étape 4)
-    raise NotImplementedError
+    # DictReader met None dans les colonnes manquantes d'une ligne incomplète (REF031) :
+    # on renvoie "" pour que les contrôles suivants disent « manquant » au lieu de planter.
+    if valeur is None:
+        return ""
+    # Décision Q1 : seulement les espaces autour, les espaces internes sont gardés
+    return valeur.strip()
 
 
 def convertir_prix(valeur):
@@ -26,8 +33,20 @@ def convertir_prix(valeur):
     Piège : float("nan") et float("inf") ne lèvent PAS d'erreur en Python, mais ce ne
     sont pas des prix (indice : math.isfinite).
     """
-    # TODO (étape 4)
-    raise NotImplementedError
+    # Virgule décimale française corrigée (REF006 : "7,50")
+    texte = nettoyer_texte(valeur).replace(",", ".")
+    if texte == "":
+        raise ErreurValidation("prix manquant")
+    try:
+        prix = float(texte)
+    except ValueError:
+        raise ErreurValidation(f"prix non numérique ({texte})")
+    # float("nan") et float("inf") passent sans erreur : ce ne sont pas des prix
+    if not math.isfinite(prix):
+        raise ErreurValidation(f"prix non numérique ({texte})")
+    if prix < 0:
+        raise ErreurValidation(f"prix négatif ({texte})")
+    return round(prix, 2)  # RG2 : prix au centime
 
 
 def convertir_entier(valeur, champ, defaut=None, minimum=0):
@@ -36,8 +55,34 @@ def convertir_entier(valeur, champ, defaut=None, minimum=0):
     champ  : nom du champ, utilisé dans les messages d'erreur ("quantite", "seuil_alerte"…)
     defaut : valeur retournée si le texte est vide ; si defaut est None, une valeur vide est une erreur.
     """
-    # TODO (étape 4)
-    raise NotImplementedError
+    texte = nettoyer_texte(valeur)
+    if texte == "":
+        # RG3 : le seuil d'alerte vide prend la valeur par défaut
+        if defaut is not None:
+            return defaut
+        raise ErreurValidation(f"{champ} manquante")
+    try:
+        # int("2.5") lève ValueError : un décimal est refusé, pas arrondi en silence
+        nombre = int(texte)
+    except ValueError:
+        raise ErreurValidation(f"{champ} non entière ({texte})")
+    if nombre < minimum:
+        if minimum == 0:
+            raise ErreurValidation(f"{champ} négative ({texte})")
+        raise ErreurValidation(f"{champ} inférieure à {minimum} ({texte})")
+    return nombre
+
+
+def sans_accents(texte):
+    """Retourne le texte nettoyé, en minuscules et sans accents ("  Écran " -> "ecran").
+
+    Sert à comparer deux textes sans tenir compte de la casse ni des accents.
+    """
+    # NFD sépare la lettre de son accent ("É" -> "E" + accent) ;
+    # les accents ont la catégorie Unicode "Mn", on les retire.
+    decompose = unicodedata.normalize("NFD", nettoyer_texte(texte))
+    lettres = [c for c in decompose if unicodedata.category(c) != "Mn"]
+    return "".join(lettres).lower()
 
 
 def normaliser_categorie(valeur):
@@ -45,8 +90,33 @@ def normaliser_categorie(valeur):
 
     "  ecran " -> "Écran". Catégorie inconnue -> ErreurValidation.
     """
-    # TODO (étape 4)
-    raise NotImplementedError
+    texte = nettoyer_texte(valeur)
+    if texte == "":
+        raise ErreurValidation("catégorie manquante")
+    # Comparaison sans accents ni casse : "ECRAN", "écran", "Ecran" -> "Écran"
+    cle_recherchee = sans_accents(texte)
+    for cle, forme_officielle in config.CATEGORIES.items():
+        if sans_accents(cle) == cle_recherchee:
+            return forme_officielle
+    raise ErreurValidation(f"catégorie inconnue ({texte})")
+
+
+def _verifier_ligne_complete(ligne):
+    """Lève ErreurValidation si des colonnes attendues valent None (ligne trop courte)."""
+    manquantes = [col for col in config.COLONNES_PRODUITS if ligne.get(col) is None]
+    if manquantes:
+        nb_presentes = len(config.COLONNES_PRODUITS) - len(manquantes)
+        raise ErreurValidation(
+            f"ligne incomplète : {nb_presentes} colonnes au lieu de "
+            f"{len(config.COLONNES_PRODUITS)} (manquantes : {', '.join(manquantes)})")
+
+
+def _texte_obligatoire(ligne, champ, message):
+    """Retourne le texte nettoyé du champ, ou lève ErreurValidation(message) s'il est vide."""
+    texte = nettoyer_texte(ligne[champ])
+    if texte == "":
+        raise ErreurValidation(message)
+    return texte
 
 
 def valider_produit(ligne):
@@ -57,8 +127,20 @@ def valider_produit(ligne):
     Lève ErreurValidation au premier problème rencontré.
     Attention : une ligne incomplète contient des valeurs None (voir cours 2.4).
     """
-    # TODO (étape 4)
-    raise NotImplementedError
+    # Décision Q2 : la ligne incomplète est signalée en premier, c'est la vraie cause
+    _verifier_ligne_complete(ligne)
+    # On construit un NOUVEAU dict : la ligne lue dans le CSV n'est jamais modifiée
+    return {
+        "reference": _texte_obligatoire(ligne, "reference", "référence manquante").upper(),
+        "nom": _texte_obligatoire(ligne, "nom", "nom manquant"),
+        "categorie": normaliser_categorie(ligne["categorie"]),
+        "prix": convertir_prix(ligne["prix"]),
+        "quantite": convertir_entier(ligne["quantite"], "quantite"),
+        # RG3 : seuil vide -> 5, fournisseur vide -> "Inconnu"
+        "seuil_alerte": convertir_entier(ligne["seuil_alerte"], "seuil_alerte",
+                                         defaut=config.SEUIL_ALERTE_DEFAUT),
+        "fournisseur": nettoyer_texte(ligne["fournisseur"]) or config.FOURNISSEUR_DEFAUT,
+    }
 
 
 # ---------------------------------------------------------------- BONUS (étape 6)

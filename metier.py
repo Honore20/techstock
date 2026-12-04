@@ -21,8 +21,17 @@ def lire_csv_verifie(chemin, colonnes):
     sont présentes dans l'en-tête. Sinon, lève ErreurMetier en nommant les colonnes
     manquantes. Retourne la liste des lignes.
     """
-    # TODO (étape 4)
-    raise NotImplementedError
+    lignes = csv_service.lire_csv(chemin)
+    if not lignes:
+        # En-tête seul (ou fichier vide) : rien à importer, donc rien à vérifier
+        return lignes
+    # DictReader donne à chaque ligne les clés de l'en-tête : la 1re ligne suffit
+    entete = lignes[0].keys()
+    manquantes = [colonne for colonne in colonnes if colonne not in entete]
+    if manquantes:
+        raise ErreurMetier(f"Fichier {chemin} : colonne(s) manquante(s) dans l'en-tête : "
+                           f"{', '.join(manquantes)}")
+    return lignes
 
 
 def importer_produits(connexion, chemin=config.CSV_PRODUITS):
@@ -34,8 +43,36 @@ def importer_produits(connexion, chemin=config.CSV_PRODUITS):
     avec son en-tête) : colonnes "ligne" (numéro dans le fichier) + colonnes d'origine + "erreur".
     Retourne (nombre_de_produits_importes, liste_des_rejets).
     """
-    # TODO (étapes 4 et 5)
-    raise NotImplementedError
+    lignes = lire_csv_verifie(chemin, config.COLONNES_PRODUITS)
+    references_vues = set()  # RG1 : une référence n'est importée qu'une fois
+    nb_importes = 0
+    rejets = []
+    # start=2 : la ligne 1 du fichier est l'en-tête, le gérant retrouve la bonne ligne
+    for numero, ligne in enumerate(lignes, start=2):
+        try:
+            produit = valider_produit(ligne)
+            if produit["reference"] in references_vues:
+                raise ErreurValidation(f"référence en double ({produit['reference']})")
+        except ErreurValidation as erreur:
+            # RG8 : on note le rejet et on continue, l'import ne s'arrête jamais
+            rejets.append(_creer_rejet(numero, ligne, erreur))
+            continue
+        references_vues.add(produit["reference"])
+        # TODO étape 5 : insérer en base et commit()
+        nb_importes += 1
+    # Toujours réécrit, même vide : le gérant ne lit pas un ancien rapport par erreur
+    colonnes_rejets = ["ligne"] + config.COLONNES_PRODUITS + ["erreur"]
+    csv_service.ecrire_csv(config.EXPORT_DIR / "rejets_produits.csv", rejets, colonnes_rejets)
+    return nb_importes, rejets
+
+
+def _creer_rejet(numero, ligne, erreur):
+    """Construit la ligne du rapport de rejets : numéro, valeurs d'origine, raison."""
+    rejet = {"ligne": numero}
+    for colonne in config.COLONNES_PRODUITS:
+        rejet[colonne] = ligne.get(colonne)  # valeur brute, telle que dans le fichier
+    rejet["erreur"] = str(erreur)
+    return rejet
 
 
 def reinitialiser_et_importer(connexion, chemin_produits=config.CSV_PRODUITS):
