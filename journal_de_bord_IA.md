@@ -28,6 +28,8 @@
 | 04/12/2026 | 8 | Développeur (Alex, agent developpeur) | « Finaliser main.py : afficher_produits et saisir_entier définitifs, boucle qui ne plante jamais (EOF, Ctrl+C), encodage UTF-8 de la sortie sous Windows, ni SQL ni règle dans main.py » | Code retenu : tableau aligné avec colonne Seuil et repère « ! », _tronquer, messages distincts vide / décimal / texte, boucle déplacée dans boucle_menu avec except EOFError / KeyboardInterrupt et close() dans finally, sys.stdout / stdin.reconfigure(encoding='utf-8') ; metier.est_en_alerte ajoutée pour que le « ! » ne mette pas RG6 dans main.py | Niveau d'aide 5 (code écrit par l'agent). est_en_alerte acceptée par nous (RG6 reste dans metier). À retenir pour l'étape 9 : le <= de RG6 est à 2 endroits (SQL de produits_en_alerte et est_en_alerte). Vérification (session principale, commande de la règle 9 sans PYTHONIOENCODING) : abc et 2.5 → message, menu continue, vente OK ; choix 42 → « Choix invalide. » ; référence vide → « Erreur : référence manquante » ; import → stats (21918.48 / 0.00) → vente ref004 (329.99, stock 1, alerte) → alertes REF011, REF004, REF022 → stats (21588.49 / 329.99) ; recherche « écran » → 3 produits, accents corrects ; entrée terminée sans 0 → « Au revoir ! », pas de traceback ; stderr vide, code 0 ; aucun SQL dans main.py ; pytest 3 passed |
 | 04/12/2026 | 9 | QA (Jordan, agent testeur-qa) | « Suite pytest des tests A de la partie 7 (socle + bonus réalisés), test de mutation <= → <, tickets pour chaque vrai bug » | 122 tests en 6 fichiers (test_csv, test_validation, test_base, test_metier, test_bonus, test_techstock), un ID de la partie 7 par test, parametrize pour les prix invalides, tests de robustesse ROB-01 (BOM) et ROB-02 (rollback) ; 1 vrai bug trouvé : QA-01 ; tickets_qa.md | Niveau d'aide 5 (tests écrits par l'agent). RG6 étant codée à 2 endroits, nous avons demandé un test par endroit. Non couvert : le menu main.py (testé à la main à l'étape 8) |
 | 04/12/2026 | 9 | Développeur (Alex, agent developpeur) | « Corriger QA-01 : un produits.csv enregistré par Excel (UTF-8 avec BOM) est refusé avec « colonne manquante : reference » » | lire_csv et lire_entete lisent en utf-8-sig (avec ou sans BOM) ; ecrire_csv reste en utf-8 (pas de BOM dans les exports) ; constantes ENCODAGE_LECTURE / ENCODAGE_ECRITURE | Niveau d'aide 5. Rien de rejeté. Le QA a revérifié et passé QA-01 en « corrigé ». Vérification (session principale) : pytest -v → 122 passed ; mutation <= → < dans metier.est_en_alerte → 1 rouge (test_alerte_quantite_egale_seuil) ; mutation dans le SQL de produits_en_alerte → 1 rouge (test_lim03_alerte_sql_quantite_egale_seuil) ; code restauré, git diff vide ; conftest.py inchangé |
+| 04/12/2026 | 10 | Tech Lead (Sam, agent tech-lead) | « Compléter README.md à partir du modèle du kit : installation, lancement, tests, architecture, base, règles, usage de l'IA, fait / non fait » | README de 232 lignes, structure du modèle conservée ; chiffres revérifiés par l'agent (pytest 122 passed, session menu) ; 4 exemples de propositions corrigées dans « Utilisation de l'IA » | Niveau d'aide 5 (rédigé par l'agent). Noms et rôles de l'équipe laissés « [À COMPLÉTER] » : l'agent ne les connaît pas |
+| 04/12/2026 | 10 | PO (Camille, agent product-owner) | « Faire la recette des 36 critères d'acceptation à partir des sorties réelles du menu, cocher backlog.md » | 1er passage : US7 refusée (top 5 vide à l'écran). Cause : NOTRE script de mise en forme supprimait les lignes commençant par « 1. », donc aussi celles du top 5 ; l'application était correcte. Script corrigé, 12 sessions relancées (code 0, aucune erreur) ; 2e passage : 8 US acceptées, F10 exports passé de Won't à Could réalisé | Niveau d'aide 4. Erreur de notre outillage, pas de l'application : documentée dans la section Recette de backlog.md. Remarque d'ergonomie non bloquante (référence vide demandée avant la quantité), laissée en amélioration |
 | | | | | | |
 | | | | | | |
 | | | | | | |
@@ -38,10 +40,13 @@
 
 | Fichier | Écrit par nous sans aide | Écrit avec indices de l'IA | Extrait fourni par l'IA puis adapté |
 |---|---|---|---|
-| config.py | % | % | % |
-| csv_service.py | % | % | % |
-| validation.py | % | % | % |
-| database.py | % | % | % |
-| metier.py | % | % | % |
-| main.py | % | % | % |
-| tests/ | % | % | % |
+| config.py (CATEGORIES) | 0 % | 0 % | 100 % |
+| csv_service.py | 0 % | 0 % | 100 % |
+| validation.py | 0 % | 0 % | 100 % |
+| database.py | 0 % | 0 % | 100 % |
+| metier.py | 0 % | 0 % | 100 % |
+| main.py | 0 % | 0 % | 100 % |
+| schema.sql | 0 % | 0 % | 100 % |
+| tests/ | 0 % | 0 % | 100 % |
+
+> Précision : la 3e colonne signifie ici « écrit en entier par un agent Claude Code (niveau d'aide 5) ». Le code n'a pas été réécrit par nous : notre travail a consisté à cadrer chaque demande, trancher les règles et l'architecture, refuser ou faire corriger les propositions (voir le tableau ci-dessus) et vérifier chaque checkpoint par des commandes réelles. [À VALIDER par l'équipe : ajuster si un membre a modifié du code à la main.]
