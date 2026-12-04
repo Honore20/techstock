@@ -198,7 +198,9 @@ def main():
     # Sous Windows, une sortie redirigée (tube, subprocess) est en cp1252 : « É » et « € »
     # seraient abîmés. On force l'UTF-8 dans les deux sens (stdin : saisie « écran »).
     sys.stdout.reconfigure(encoding="utf-8")
-    sys.stdin.reconfigure(encoding="utf-8")
+    # "utf-8-sig" retire le BOM qu'envoie PowerShell 5.1 en tête d'un tube (sinon la
+    # 1re saisie vaut "\ufeff1" et non "1") ; sans BOM, il se comporte comme "utf-8".
+    sys.stdin.reconfigure(encoding="utf-8-sig")
     connexion = database.get_connexion()
     database.initialiser_base(connexion)
     try:

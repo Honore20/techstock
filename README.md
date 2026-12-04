@@ -38,7 +38,7 @@ Bonus réalisés :
 Limites connues :
 
 - Pas de migration automatique du schéma : une ancienne `techstock.db` doit être supprimée à la main (voir Lancement).
-- Le menu (`main.py`) n'est pas couvert par pytest : il a été testé à la main (saisies invalides, enchaînement complet).
+- Le menu (`main.py`) n'est couvert par pytest que partiellement : seul `tests/test_menu.py` le lance (entrée avec BOM, QA-02) ; le reste a été testé à la main (saisies invalides, enchaînement complet).
 - Dans les exports CSV, les montants sont écrits `632.6` et non `632.60` (la valeur est juste, seul le format diffère).
 
 ## Installation
@@ -122,7 +122,7 @@ recréée au lancement suivant (voir `conception.md` §6).
 .venv\Scripts\python.exe -m pytest -v
 ```
 
-Résultat attendu : `122 passed`.
+Résultat attendu : `123 passed`.
 
 | Fichier | Thème |
 |---|---|
@@ -132,6 +132,7 @@ Résultat attendu : `122 passed`.
 | `tests/test_metier.py` | ventes, stock, alertes, statistiques, cas limites (MET-xx, LIM-01 à LIM-08) |
 | `tests/test_bonus.py` | historique des ventes, ajout, prix, suppression, CA par catégorie, top 5, exports (RG9, RG12, RG13) |
 | `tests/test_techstock.py` | exemples et tests fournis par le kit |
+| `tests/test_menu.py` | menu lancé par `subprocess` avec un BOM sur l'entrée (QA-02, ROB-03) |
 
 `tests/conftest.py` (fourni par le kit, non modifié) donne à chaque test une base `:memory:` neuve et
 redirige les exports vers un dossier temporaire : les tests ne touchent ni `techstock.db` ni `exports/`.
@@ -153,7 +154,7 @@ techstock/
 ├── schema.sql         création des tables produits et ventes
 ├── data/              produits.csv, ventes.csv (jamais modifiés)
 ├── exports/           rejets et rapports générés
-└── tests/             conftest.py + 6 fichiers de tests
+└── tests/             conftest.py + 7 fichiers de tests
 ```
 
 Parcours d'une ligne CSV (choix 1) :
@@ -228,5 +229,5 @@ Tout le détail, étape par étape : `journal_de_bord_IA.md`.
 
 - [`backlog.md`](backlog.md) : User Stories, MoSCoW, critères d'acceptation, RG11 à RG13
 - [`conception.md`](conception.md) : rôle des fichiers, RG → fonction, parcours CSV, tables, pseudo-code
-- [`tickets_qa.md`](tickets_qa.md) : tickets de bug (QA-01, corrigé)
+- [`tickets_qa.md`](tickets_qa.md) : tickets de bug (QA-01 et QA-02, corrigés)
 - [`journal_de_bord_IA.md`](journal_de_bord_IA.md) : usage de l'IA à chaque étape
