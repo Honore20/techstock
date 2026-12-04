@@ -75,6 +75,35 @@ def choix_statistiques(connexion):
     print(f"Produits : {stats['nb_produits']} | "
           f"Valeur du stock : {stats['valeur_stock']:.2f} € | "
           f"CA : {stats['ca_total']:.2f} € | Alertes : {stats['alertes']}")
+    # Bonus : détails affichés seulement s'il y a des ventes (sinon listes vides)
+    if stats["ca_par_categorie"]:
+        afficher_ca_par_categorie(stats["ca_par_categorie"])
+        afficher_top_produits(stats["top_produits"])
+
+
+def afficher_ca_par_categorie(lignes):
+    """Tableau aligné : catégorie, articles vendus, CA."""
+    print()  # ligne vide pour séparer du résumé
+    print(f"{'Catégorie':<15}{'Articles':>9}{'CA (€)':>12}")
+    for ligne in lignes:
+        print(f"{ligne['categorie']:<15}{ligne['nb_articles']:>9}{ligne['ca']:>12.2f}")
+
+
+def afficher_top_produits(lignes):
+    """Tableau aligné du top des produits les plus vendus en quantité."""
+    print()
+    print(f"Top {len(lignes)} des produits les plus vendus :")
+    for rang, ligne in enumerate(lignes, start=1):
+        print(f"{rang}. {ligne['reference']:<8}{ligne['nom']:<30}"
+              f"{ligne['quantite_vendue']:>5} vendus{ligne['ca']:>11.2f} €")
+
+
+def choix_exporter_rapports(connexion):
+    """Choix 11 : écrit les rapports CSV dans exports/ et affiche leurs chemins."""
+    chemins = metier.exporter_rapports(connexion)
+    print("Rapports écrits :")
+    for chemin in chemins:
+        print(f"- {chemin}")
 
 
 def choix_importer_ventes(connexion):
@@ -134,6 +163,7 @@ def menu():
 8. Ajouter un produit
 9. Modifier le prix d'un produit
 10. Supprimer un produit
+11. Exporter les rapports (CSV)
 0. Quitter""")
     # BONUS : ajoutez une ligne de menu (et un elif ci-dessous) par fonctionnalité bonus réalisée.
     return input("Votre choix : ").strip()
@@ -167,6 +197,8 @@ def main():
                 choix_changer_prix(connexion)
             elif choix == "10":
                 choix_supprimer_produit(connexion)
+            elif choix == "11":
+                choix_exporter_rapports(connexion)
             elif choix == "0":
                 break
             else:

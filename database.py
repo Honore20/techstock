@@ -171,9 +171,28 @@ def compter_ventes_produit(connexion, produit_id):
 
 def ca_par_categorie(connexion):
     """BONUS – CA et nombre d'articles par catégorie (JOIN + GROUP BY), CA décroissant."""
-    raise NotImplementedError
+    # La catégorie est dans produits, les montants dans ventes : il faut la jointure.
+    # RG10 : CA calculé avec ventes.prix_unitaire (prix figé), pas produits.prix.
+    # INNER JOIN : une catégorie sans vente n'apparaît pas (aucune ligne à 0).
+    # Tri secondaire par catégorie : ordre stable si deux CA sont égaux.
+    return connexion.execute(
+        "SELECT p.categorie AS categorie, SUM(v.quantite) AS nb_articles, "
+        "ROUND(SUM(v.quantite * v.prix_unitaire), 2) AS ca "
+        "FROM ventes v JOIN produits p ON p.id = v.produit_id "
+        "GROUP BY p.categorie ORDER BY ca DESC, p.categorie"
+    ).fetchall()
 
 
 def top_produits(connexion, limite=5):
     """BONUS – Les produits les plus vendus en quantité."""
-    raise NotImplementedError
+    # Classement en QUANTITÉ vendue (US7), le CA est ajouté pour information (RG10).
+    # Tri secondaire par référence : départage stable des égalités.
+    # LIMIT ? : la limite est une valeur, donc paramétrée comme les autres.
+    return connexion.execute(
+        "SELECT p.reference AS reference, p.nom AS nom, "
+        "SUM(v.quantite) AS quantite_vendue, "
+        "ROUND(SUM(v.quantite * v.prix_unitaire), 2) AS ca "
+        "FROM ventes v JOIN produits p ON p.id = v.produit_id "
+        "GROUP BY p.id ORDER BY quantite_vendue DESC, p.reference LIMIT ?",
+        (limite,),
+    ).fetchall()

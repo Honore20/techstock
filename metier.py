@@ -15,6 +15,12 @@ import database
 from validation import ErreurValidation, convertir_prix, valider_produit, valider_vente
 
 
+# En-têtes des rapports exportés : noms des colonnes SQL, explicites pour le lecteur
+COLONNES_ALERTES = ["reference", "nom", "categorie", "quantite", "seuil_alerte", "fournisseur"]
+COLONNES_CA_CATEGORIE = ["categorie", "nb_articles", "ca"]
+COLONNES_TOP_PRODUITS = ["reference", "nom", "quantite_vendue", "ca"]
+
+
 class ErreurMetier(Exception):
     """Levée quand une opération viole une règle de gestion."""
 
@@ -172,7 +178,15 @@ def statistiques(connexion):
         "valeur_stock": database.valeur_stock(connexion),
         "ca_total": database.chiffre_affaires_total(connexion),
         "alertes": len(database.produits_en_alerte(connexion)),  # RG6
+        # Bonus : listes de dict (et non de sqlite3.Row) pour être lisibles partout
+        "ca_par_categorie": _en_dicts(database.ca_par_categorie(connexion)),
+        "top_produits": _en_dicts(database.top_produits(connexion)),
     }
+
+
+def _en_dicts(lignes):
+    """Convertit des sqlite3.Row en dictionnaires (clés = noms des colonnes SQL)."""
+    return [dict(ligne) for ligne in lignes]
 
 
 # ---------------------------------------------------------------- BONUS
@@ -270,5 +284,19 @@ def supprimer_produit(connexion, reference):
 
 def exporter_rapports(connexion):
     """BONUS – Écrit alertes_stock.csv (et les autres rapports) dans config.EXPORT_DIR."""
-    # TODO (étape 7, bonus)
-    raise NotImplementedError
+    # Simple lecture de la base : ni commit() ni rollback().
+    # On retourne la liste des chemins écrits : main.py n'a qu'à les afficher,
+    # et le nombre de rapports peut changer sans modifier l'appelant.
+    rapports = [
+        ("alertes_stock.csv", database.produits_en_alerte(connexion), COLONNES_ALERTES),
+        ("ca_par_categorie.csv", database.ca_par_categorie(connexion), COLONNES_CA_CATEGORIE),
+        ("top_produits.csv", database.top_produits(connexion), COLONNES_TOP_PRODUITS),
+    ]
+    chemins = []
+    for nom_fichier, lignes, colonnes in rapports:
+        chemin = config.EXPORT_DIR / nom_fichier
+        # DictWriter attend des dict : on convertit les sqlite3.Row.
+        # Liste vide -> fichier avec seulement l'en-tête (ecrire_csv l'écrit toujours).
+        csv_service.ecrire_csv(chemin, _en_dicts(lignes), colonnes)
+        chemins.append(chemin)
+    return chemins
