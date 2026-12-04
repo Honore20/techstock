@@ -21,5 +21,8 @@ CREATE TABLE IF NOT EXISTS ventes (
     produit_id INTEGER NOT NULL REFERENCES produits(id),  -- une vente concerne un produit existant (RG7)
     date_vente TEXT NOT NULL,                              -- format AAAA-MM-JJ
     quantite INTEGER NOT NULL CHECK (quantite > 0),        -- RG4 : on ne vend pas 0 article
-    prix_unitaire REAL NOT NULL CHECK (prix_unitaire >= 0) -- RG10 : prix figé au moment de la vente
+    prix_unitaire REAL NOT NULL CHECK (prix_unitaire >= 0), -- RG10 : prix figé au moment de la vente
+    -- RG12 : distingue les ventes du comptoir de l'historique importé (ventes.csv),
+    -- pour que réimporter l'historique ne remplace que l'historique
+    origine TEXT NOT NULL DEFAULT 'comptoir' CHECK (origine IN ('comptoir', 'historique'))
 );

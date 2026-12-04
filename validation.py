@@ -6,6 +6,7 @@ ou lève ErreurValidation avec un message compréhensible par le gérant.
 """
 import math
 import unicodedata
+from datetime import datetime
 
 import config
 
@@ -146,11 +147,23 @@ def valider_produit(ligne):
 # ---------------------------------------------------------------- BONUS (étape 6)
 def valider_date(valeur):
     """BONUS – Vérifie le format AAAA-MM-JJ (datetime.strptime). Retourne la date (str)."""
-    # TODO (étape 6, bonus)
-    raise NotImplementedError
+    texte = nettoyer_texte(valeur)
+    if texte == "":
+        raise ErreurValidation("date manquante")
+    try:
+        # strptime vérifie aussi le calendrier : le mois 13 ou le 30 février sont refusés
+        datetime.strptime(texte, "%Y-%m-%d")
+    except ValueError:
+        raise ErreurValidation(f"date invalide ({texte}) : format AAAA-MM-JJ attendu")
+    return texte
 
 
 def valider_vente(ligne):
     """BONUS – Valide une ligne de ventes.csv -> {"date", "reference", "quantite" (int >= 1)}."""
-    # TODO (étape 6, bonus)
-    raise NotImplementedError
+    # NOUVEAU dict, comme valider_produit : la ligne lue n'est pas modifiée
+    return {
+        "date": valider_date(ligne.get("date")),
+        "reference": _texte_obligatoire(ligne, "reference", "référence manquante").upper(),
+        # minimum=1 : vendre 0 article n'a pas de sens (RG4)
+        "quantite": convertir_entier(ligne.get("quantite"), "quantite", minimum=1),
+    }

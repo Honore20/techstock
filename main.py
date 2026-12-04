@@ -12,6 +12,7 @@ import sqlite3
 import database
 import metier
 from metier import ErreurMetier
+from validation import ErreurValidation
 
 
 def afficher_produits(produits):
@@ -67,6 +68,50 @@ def choix_alertes(connexion):
         print("Aucun produit en alerte de stock.")
 
 
+def choix_importer_ventes(connexion):
+    """Choix 7 : importe ventes.csv (RG9 : le stock ne bouge pas, RG12 : remplace l'historique)."""
+    nb_importees, rejets = metier.importer_ventes(connexion)
+    print(f"Ventes : {nb_importees} importées, {len(rejets)} rejetées. "
+          f"-> détail dans exports/rejets_ventes.csv")
+
+
+# Libellés des champs saisis pour un nouveau produit (clés = colonnes de produits.csv)
+CHAMPS_PRODUIT = [
+    ("reference", "Référence"),
+    ("nom", "Nom"),
+    ("categorie", "Catégorie"),
+    ("prix", "Prix"),
+    ("quantite", "Quantité en stock"),
+    ("seuil_alerte", "Seuil d'alerte (vide = 5)"),
+    ("fournisseur", "Fournisseur (vide = Inconnu)"),
+]
+
+
+def choix_ajouter_produit(connexion):
+    """Choix 8 : saisit les champs en texte brut ; metier les valide comme une ligne CSV (RG13)."""
+    donnees = {}
+    for champ, libelle in CHAMPS_PRODUIT:
+        donnees[champ] = input(f"{libelle} : ")
+    produit = metier.ajouter_produit(connexion, donnees)
+    print(f"Produit {produit['reference']} ajouté ({produit['categorie']}, "
+          f"{produit['prix']:.2f} €, seuil {produit['seuil_alerte']}).")
+
+
+def choix_changer_prix(connexion):
+    """Choix 9 : modifie le prix catalogue ; les ventes passées gardent leur prix (RG10)."""
+    reference = input("Référence du produit : ")
+    nouveau_prix = input("Nouveau prix : ")
+    prix = metier.changer_prix(connexion, reference, nouveau_prix)
+    print(f"Prix modifié : {prix:.2f} €.")
+
+
+def choix_supprimer_produit(connexion):
+    """Choix 10 : supprime un produit jamais vendu (RG7 vérifiée par metier)."""
+    reference = input("Référence du produit à supprimer : ")
+    metier.supprimer_produit(connexion, reference)
+    print(f"Produit {reference.strip().upper()} supprimé.")
+
+
 def menu():
     print("""
 ===== TechStock =====
@@ -76,6 +121,10 @@ def menu():
 4. Enregistrer une vente
 5. Alertes de stock
 6. Statistiques
+7. Importer l'historique des ventes
+8. Ajouter un produit
+9. Modifier le prix d'un produit
+10. Supprimer un produit
 0. Quitter""")
     # BONUS : ajoutez une ligne de menu (et un elif ci-dessous) par fonctionnalité bonus réalisée.
     return input("Votre choix : ").strip()
@@ -101,11 +150,20 @@ def main():
                 choix_alertes(connexion)
             elif choix == "6":
                 pass  # TODO
+            elif choix == "7":
+                choix_importer_ventes(connexion)
+            elif choix == "8":
+                choix_ajouter_produit(connexion)
+            elif choix == "9":
+                choix_changer_prix(connexion)
+            elif choix == "10":
+                choix_supprimer_produit(connexion)
             elif choix == "0":
                 break
             else:
                 print("Choix invalide.")
-        except (ErreurMetier, FileNotFoundError) as e:
+        # ErreurValidation : un champ saisi refusé (choix 8, 9) s'affiche comme un refus métier
+        except (ErreurMetier, ErreurValidation, FileNotFoundError) as e:
             print(f"Erreur : {e}")
         except UnicodeDecodeError:
             print("Erreur : un fichier CSV n'est pas encodé en UTF-8.")

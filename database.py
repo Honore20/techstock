@@ -102,6 +102,22 @@ def inserer_vente(connexion, produit_id, date_vente, quantite, prix_unitaire):
     )
 
 
+def inserer_vente_historique(connexion, produit_id, date_vente, quantite, prix_unitaire):
+    """Insère une vente de l'historique (ventes.csv), marquée origine = 'historique'. Pas de commit()."""
+    # RG12 : le marquage permet de remplacer l'historique sans toucher aux ventes du comptoir
+    connexion.execute(
+        "INSERT INTO ventes (produit_id, date_vente, quantite, prix_unitaire, origine) "
+        "VALUES (?, ?, ?, ?, 'historique')",
+        (produit_id, date_vente, quantite, prix_unitaire),
+    )
+
+
+def supprimer_ventes_historiques(connexion):
+    """Supprime les ventes importées depuis ventes.csv (origine 'historique'). Pas de commit()."""
+    # RG12 : les ventes du comptoir (origine 'comptoir') sont conservées
+    connexion.execute("DELETE FROM ventes WHERE origine = 'historique'")
+
+
 def produits_en_alerte(connexion):
     """Produits dont quantite <= seuil_alerte (RG6), du plus faible stock au plus élevé."""
     # <= et non < : un stock égal au seuil doit déjà être recommandé (RG6).
@@ -126,17 +142,22 @@ def valeur_stock(connexion):
 # ---------------------------------------------------------------- BONUS
 def modifier_prix(connexion, reference, prix):
     """BONUS – Modifie le prix. Retourne le nombre de lignes modifiées (rowcount). Pas de commit()."""
-    raise NotImplementedError
+    curseur = connexion.execute("UPDATE produits SET prix = ? WHERE reference = ?",
+                                (prix, reference))
+    return curseur.rowcount  # 0 : aucune ligne modifiée, la référence n'existe pas
 
 
 def supprimer_produit(connexion, reference):
     """BONUS – Supprime un produit. Retourne le nombre de lignes supprimées. Pas de commit()."""
-    raise NotImplementedError
+    curseur = connexion.execute("DELETE FROM produits WHERE reference = ?", (reference,))
+    return curseur.rowcount
 
 
 def compter_ventes_produit(connexion, produit_id):
     """BONUS – Nombre de ventes d'un produit (utile pour RG7)."""
-    raise NotImplementedError
+    ligne = connexion.execute("SELECT COUNT(*) AS nb FROM ventes WHERE produit_id = ?",
+                              (produit_id,)).fetchone()
+    return ligne["nb"]  # COUNT(*) renvoie toujours une ligne, 0 si aucune vente
 
 
 def ca_par_categorie(connexion):

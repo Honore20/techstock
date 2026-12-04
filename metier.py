@@ -12,7 +12,7 @@ from datetime import date
 import config
 import csv_service
 import database
-from validation import ErreurValidation, valider_produit
+from validation import ErreurValidation, convertir_prix, valider_produit, valider_vente
 
 
 class ErreurMetier(Exception):
@@ -73,10 +73,13 @@ def _importer_lignes_produits(connexion, lignes):
     return nb_importes, rejets
 
 
-def _creer_rejet(numero, ligne, erreur):
-    """Construit la ligne du rapport de rejets : numéro, valeurs d'origine, raison."""
+def _creer_rejet(numero, ligne, erreur, colonnes=config.COLONNES_PRODUITS):
+    """Construit la ligne du rapport de rejets : numéro, valeurs d'origine, raison.
+
+    colonnes : colonnes d'origine à recopier (produits par défaut, ventes pour l'historique).
+    """
     rejet = {"ligne": numero}
-    for colonne in config.COLONNES_PRODUITS:
+    for colonne in colonnes:
         rejet[colonne] = ligne.get(colonne)  # valeur brute, telle que dans le fichier
     rejet["erreur"] = str(erreur)
     return rejet
@@ -133,10 +136,7 @@ def enregistrer_vente(connexion, reference, quantite):
 
 def _verifier_vente(connexion, reference, quantite):
     """Contrôles RG4 d'une vente ; retourne le produit (sqlite3.Row) ou lève ErreurMetier."""
-    # "ref001" doit trouver REF001 : on normalise avant de chercher (la base compare à l'identique)
-    reference_propre = (reference or "").strip().upper()
-    if not reference_propre:
-        raise ErreurMetier("référence manquante")
+    reference_propre = _normaliser_reference(reference)
     # bool exclu : True est un int pour Python, mais « vendre True unités » n'a pas de sens
     if not isinstance(quantite, int) or isinstance(quantite, bool) or quantite <= 0:
         raise ErreurMetier(f"quantité invalide ({quantite}) : un entier supérieur à 0 est attendu")
@@ -148,6 +148,15 @@ def _verifier_vente(connexion, reference, quantite):
         raise ErreurMetier(f"Stock insuffisant : {produit['quantite']} en stock, "
                            f"{quantite} demandé(s)")
     return produit
+
+
+def _normaliser_reference(reference):
+    """Retourne la référence sans espaces et en majuscules, ou lève ErreurMetier si vide."""
+    # "ref001" doit trouver REF001 : on normalise avant de chercher (la base compare à l'identique)
+    reference_propre = (reference or "").strip().upper()
+    if not reference_propre:
+        raise ErreurMetier("référence manquante")
+    return reference_propre
 
 
 def statistiques(connexion):
@@ -167,26 +176,90 @@ def importer_ventes(connexion, chemin=config.CSV_VENTES):
     Lecture avec lire_csv_verifie(chemin, config.COLONNES_VENTES), un commit() à la fin,
     rejets dans exports/rejets_ventes.csv. Retourne (nombre_importees, rejets).
     """
-    # TODO (étape 6, bonus)
-    raise NotImplementedError
+    # Lecture AVANT toute écriture : fichier absent ou mal formé => l'historique reste intact
+    lignes = lire_csv_verifie(chemin, config.COLONNES_VENTES)
+    try:
+        # RG12 : on remplace l'historique (jamais doublé), les ventes du comptoir restent
+        database.supprimer_ventes_historiques(connexion)
+        nb_importees, rejets = _importer_lignes_ventes(connexion, lignes)
+        colonnes_rejets = ["ligne"] + config.COLONNES_VENTES + ["erreur"]
+        # Toujours réécrit, même vide, comme pour les produits
+        csv_service.ecrire_csv(config.EXPORT_DIR / "rejets_ventes.csv", rejets, colonnes_rejets)
+        connexion.commit()  # un seul commit : suppression et nouvel historique ensemble
+    except Exception:
+        # Toute erreur (disque, SQL...) annule aussi la suppression de l'ancien historique
+        connexion.rollback()
+        raise
+    return nb_importees, rejets
+
+
+def _importer_lignes_ventes(connexion, lignes):
+    """Valide et insère chaque vente historique (sans commit). Retourne (nombre, rejets)."""
+    nb_importees = 0
+    rejets = []
+    for numero, ligne in enumerate(lignes, start=2):  # ligne 1 = en-tête
+        try:
+            vente, produit = _preparer_vente(connexion, ligne)
+        except ErreurValidation as erreur:
+            # RG8 : on note le rejet et on continue
+            rejets.append(_creer_rejet(numero, ligne, erreur, config.COLONNES_VENTES))
+            continue
+        # RG11 : ventes.csv n'a pas de prix, on prend le prix actuel du produit.
+        # RG9 : le stock n'est PAS modifié, ces ventes sont déjà passées.
+        database.inserer_vente_historique(connexion, produit["id"], vente["date"],
+                                          vente["quantite"], produit["prix"])
+        nb_importees += 1
+    return nb_importees, rejets
+
+
+def _preparer_vente(connexion, ligne):
+    """Retourne (vente validée, produit) ou lève ErreurValidation (ligne à rejeter)."""
+    vente = valider_vente(ligne)
+    produit = database.trouver_par_reference(connexion, vente["reference"])
+    if produit is None:
+        # Exemple : REF008, rejeté à l'import des produits, n'existe pas en base
+        raise ErreurValidation(f"produit inconnu ({vente['reference']})")
+    return vente, produit
 
 
 def ajouter_produit(connexion, donnees):
     """BONUS – Ajoute un produit saisi au clavier (réutilise valider_produit, RG1), puis commit()."""
-    # TODO (étape 6, bonus)
-    raise NotImplementedError
+    # RG13 : mêmes règles qu'à l'import. Une ErreurValidation n'est pas convertie :
+    # main.py l'attrape déjà avec ErreurMetier (une seule ligne, valable aussi pour changer_prix).
+    produit = valider_produit(donnees)
+    # RG1 : le set de l'import ne sert pas ici, c'est la base qui connaît les références
+    if database.trouver_par_reference(connexion, produit["reference"]) is not None:
+        raise ErreurMetier(f"la référence {produit['reference']} existe déjà (RG1)")
+    database.inserer_produit(connexion, produit)
+    connexion.commit()
+    return produit
 
 
 def changer_prix(connexion, reference, nouveau_prix):
     """BONUS – Modifie le prix d'un produit existant (RG2), puis commit()."""
-    # TODO (étape 6, bonus)
-    raise NotImplementedError
+    reference_propre = _normaliser_reference(reference)
+    # RG2 : même contrôle qu'à l'import ("7,50" accepté ; vide, négatif, "abc" refusés)
+    prix = convertir_prix(nouveau_prix)
+    # RG10 : seul le catalogue change, les ventes passées gardent leur prix_unitaire
+    if database.modifier_prix(connexion, reference_propre, prix) == 0:
+        raise ErreurMetier(f"produit introuvable : {reference_propre}")
+    connexion.commit()
+    return prix
 
 
 def supprimer_produit(connexion, reference):
     """BONUS – Supprime un produit jamais vendu (RG7), puis commit()."""
-    # TODO (étape 6, bonus)
-    raise NotImplementedError
+    reference_propre = _normaliser_reference(reference)
+    produit = database.trouver_par_reference(connexion, reference_propre)
+    if produit is None:
+        raise ErreurMetier(f"produit introuvable : {reference_propre}")
+    nb_ventes = database.compter_ventes_produit(connexion, produit["id"])
+    if nb_ventes > 0:
+        # RG7 : effacer le produit ferait perdre l'historique des ventes (et le CA)
+        raise ErreurMetier(f"suppression refusée : {reference_propre} a déjà {nb_ventes} "
+                           f"vente(s), son historique doit être conservé (RG7)")
+    database.supprimer_produit(connexion, reference_propre)
+    connexion.commit()
 
 
 def exporter_rapports(connexion):

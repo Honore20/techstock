@@ -40,10 +40,13 @@ défend la même règle au niveau de la base, en second rempart.
 | RG4 vente : 0 < quantité ≤ stock | `enregistrer_vente` | `metier.py` | Contrôles dans l'ordre : quantité > 0, produit existant (`trouver_par_reference`), stock suffisant, sinon `ErreurMetier`. **Filet SQL** : `CHECK (quantite > 0)` sur `ventes`, et `CHECK (quantite >= 0)` sur `produits` qui empêche un stock négatif. |
 | RG5 une vente diminue le stock | `enregistrer_vente` → `modifier_quantite` | `metier.py` → `database.py` | Nouveau stock = stock − quantité, écrit par `modifier_quantite` dans la même transaction que `inserer_vente`, puis un seul `commit()`. |
 | RG6 alerte si `quantite <= seuil_alerte` | `produits_en_alerte` ; `enregistrer_vente` (booléen `alerte` retourné) ; `statistiques` (clé `alertes`) | `database.py`, `metier.py` | `WHERE quantite <= seuil_alerte` trié par stock croissant ; après une vente, `alerte = nouveau_stock <= seuil_alerte`. |
-| RG7 (bonus) pas de suppression d'un produit vendu | `metier.supprimer_produit` (avec `database.compter_ventes_produit` puis `database.supprimer_produit`) | `metier.py`, `database.py` | Si le nombre de ventes > 0 → `ErreurMetier`. **Filet SQL** : `FOREIGN KEY (produit_id) REFERENCES produits(id)` + `PRAGMA foreign_keys = ON` refuse la suppression d'un produit référencé. |
+| RG7 (bonus) pas de suppression d'un produit vendu | `metier.supprimer_produit` (avec `trouver_par_reference`, `database.compter_ventes_produit` puis `database.supprimer_produit`) | `metier.py`, `database.py` | Si le nombre de ventes > 0 → `ErreurMetier`. **Filet SQL** : `FOREIGN KEY (produit_id) REFERENCES produits(id)` + `PRAGMA foreign_keys = ON` refuse la suppression d'un produit référencé. |
 | RG8 lignes invalides → fichier de rejets avec raison | `importer_produits` (+ bonus `importer_ventes`) avec `valider_produit` / `valider_vente` et `csv_service.ecrire_csv` | `metier.py`, `validation.py`, `csv_service.py` | `try / except ErreurValidation` par ligne : la ligne est ajoutée aux rejets avec `ligne` (numéro dans le fichier, en-tête = 1) et `erreur` ; `exports/rejets_produits.csv` toujours réécrit, même vide. |
-| RG9 (bonus) ventes historiques sans impact sur le stock | `importer_ventes` | `metier.py` | Appelle uniquement `inserer_vente`, jamais `modifier_quantite`. |
+| RG9 (bonus) ventes historiques sans impact sur le stock | `importer_ventes` → `_importer_lignes_ventes` → `database.inserer_vente_historique` | `metier.py` → `database.py` | Appelle uniquement `inserer_vente_historique`, jamais `modifier_quantite`. |
 | RG10 prix figé dans la vente | `enregistrer_vente` → `inserer_vente(connexion, produit_id, date_vente, quantite, prix_unitaire)` | `metier.py` → `database.py` | `prix_unitaire` = prix du produit lu au moment de la vente, recopié dans `ventes` ; un `changer_prix` ultérieur ne modifie pas les ventes passées. **Filet SQL** : `prix_unitaire REAL NOT NULL`. |
+| RG11 (PO, bonus) vente historique au prix actuel | `importer_ventes` → `_importer_lignes_ventes` | `metier.py` | `ventes.csv` n'a pas de prix : `prix_unitaire = produit["prix"]` (produit trouvé par `_preparer_vente` / `trouver_par_reference`). |
+| RG12 (PO, bonus) réimport des ventes = remplacement de l'historique, comptoir intact | `importer_ventes` → `database.supprimer_ventes_historiques`, `database.inserer_vente_historique` | `metier.py` → `database.py` | `lire_csv_verifie` d'abord, puis DELETE `WHERE origine = 'historique'`, insertions, rejets, un seul `commit()`, `rollback()` + `raise` sinon. `enregistrer_vente` garde `inserer_vente` (origine `'comptoir'` par défaut). **Filet SQL** : colonne `ventes.origine` avec `CHECK`. 2 imports → 23 ventes historiques, 2 916,39 €. |
+| RG13 (PO, bonus) `ajouter_produit` = mêmes règles que l'import | `ajouter_produit` (avec `valider_produit` + `database.trouver_par_reference`) | `metier.py` | `valider_produit` applique RG2 / RG3 / catégories ; référence déjà en base → `ErreurMetier` (RG1) ; puis `inserer_produit` et `commit()`. |
 
 ## 3. Parcours d'une ligne CSV jusqu'à la base
 
@@ -118,6 +121,7 @@ Table `ventes` :
 | date_vente | TEXT | NOT NULL, format AAAA-MM-JJ | |
 | quantite | INTEGER | NOT NULL, CHECK (quantite > 0) | RG4 |
 | prix_unitaire | REAL | NOT NULL (CHECK >= 0 conseillé) | RG10 |
+| origine | TEXT | NOT NULL, DEFAULT 'comptoir', CHECK (origine IN ('comptoir', 'historique')) | RG12 |
 
 La clé étrangère n'est vérifiée par SQLite que si `PRAGMA foreign_keys = ON` est exécuté à chaque
 connexion (dans `get_connexion`). Le `schema.sql` lui-même sera écrit par le développeur à l'étape 5.
@@ -149,6 +153,8 @@ connexion (dans `get_connexion`). Le `schema.sql` lui-même sera écrit par le d
    « 5 par défaut » en SQL, mais la docstring de `valider_produit` impose que ce soit le code qui applique
    les défauts (docstring gagne). Le `DEFAULT 5` reste un filet ; la colonne `fournisseur` peut rester
    nullable mais ne recevra jamais `NULL` depuis l'import. À garder en tête pour le bonus `ajouter_produit`.
+4. **Base créée avant l'ajout de la colonne `origine` (RG12)** : supprimer `techstock.db`, qui sera
+   recréée au lancement (`CREATE TABLE IF NOT EXISTS` ne migre pas une table existante).
 
 ## 7. Validation : tableau de décision et cas de test
 

@@ -112,4 +112,8 @@ Critères d'acceptation :
 
 ## Règles ajoutées
 
-(aucune pour l'instant : les règles RG11 et suivantes seront ajoutées ici au fil du projet)
+| Règle | Décision de Camille | Story |
+|---|---|---|
+| RG11 | Une vente de l'historique (`ventes.csv`, sans prix) est valorisée au prix actuel du produit dans le catalogue importé. Elle n'est pas rejetée pour absence de prix. Avec le fichier du mois, le CA total vaut 2 916,39 €. | US7 |
+| RG12 | Importer l'historique des ventes remplace l'historique déjà importé : réimporter le même `ventes.csv` deux fois de suite donne toujours 23 ventes historiques et un CA de 2 916,39 € (jamais doublé). Les ventes saisies au comptoir ne sont pas touchées par cet import. En revanche, « Importer le CSV des produits » reste une remise à zéro complète : catalogue, ventes du comptoir et historique sont effacés. | US7 |
+| RG13 | Un produit ajouté au clavier suit exactement les mêmes règles qu'à l'import : référence obligatoire et unique (saisie en minuscules acceptée, enregistrée en majuscules), nom obligatoire, prix ≥ 0 (« 7,50 » accepté), quantité entière ≥ 0, catégorie de la liste officielle (variantes comme « ecran » corrigées, catégorie inconnue refusée), seuil 5 et fournisseur « Inconnu » si non renseignés. Tout refus affiche un message clair et rien n'est enregistré. | US8 |
