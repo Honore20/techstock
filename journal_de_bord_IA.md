@@ -50,4 +50,4 @@
 | schema.sql | 0 % | 0 % | 100 % |
 | tests/ | 0 % | 0 % | 100 % |
 
-> Précision : la 3e colonne signifie ici « écrit en entier par un agent Claude Code (niveau d'aide 5) ». Le code n'a pas été réécrit par nous : notre travail a consisté à cadrer chaque demande, trancher les règles et l'architecture, refuser ou faire corriger les propositions (voir le tableau ci-dessus) et vérifier chaque checkpoint par des commandes réelles. [À VALIDER par l'équipe : ajuster si un membre a modifié du code à la main.]
+> Précision : la 3e colonne signifie ici « écrit en entier par un agent Claude Code (niveau d'aide 5) ». Le code n'a pas été réécrit par nous : notre travail a consisté à cadrer chaque demande, trancher les règles et l'architecture, refuser ou faire corriger les propositions (voir le tableau ci-dessus) et vérifier chaque checkpoint par des commandes réelles.
