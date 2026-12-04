@@ -28,8 +28,43 @@ def afficher_produits(produits):
 
 def saisir_entier(message):
     """Redemande la saisie tant que l'utilisateur ne tape pas un nombre entier."""
-    # TODO (étape 8) – boucle while + try / except ValueError autour de int(input(...))
-    raise NotImplementedError
+    # Version simple de l'étape 6, reprise à l'étape 8.
+    while True:
+        saisie = input(message).strip()
+        try:
+            return int(saisie)
+        except ValueError:
+            # int("abc") ou int("2.5") lève ValueError : on redemande au lieu de planter
+            print(f"« {saisie} » n'est pas un nombre entier, recommencez.")
+
+
+def choix_rechercher(connexion):
+    """Choix 3 : affiche les produits dont le nom ou la catégorie contient le mot-clé."""
+    mot_cle = input("Mot-clé (nom ou catégorie) : ").strip()
+    produits = database.rechercher_produits(connexion, mot_cle)
+    if produits:
+        afficher_produits(produits)
+    else:
+        print(f"Aucun produit ne correspond à « {mot_cle} ».")
+
+
+def choix_vente(connexion):
+    """Choix 4 : saisit une vente ; les règles (RG4, RG5, RG6) sont appliquées par metier."""
+    reference = input("Référence du produit : ")
+    quantite = saisir_entier("Quantité vendue : ")
+    montant, stock_restant, alerte = metier.enregistrer_vente(connexion, reference, quantite)
+    print(f"Vente OK : {montant:.2f} €. Stock restant : {stock_restant}.")
+    if alerte:
+        print("ATTENTION : stock sous le seuil d'alerte !")
+
+
+def choix_alertes(connexion):
+    """Choix 5 : liste des produits à recommander (RG6)."""
+    produits = database.produits_en_alerte(connexion)
+    if produits:
+        afficher_produits(produits)
+    else:
+        print("Aucun produit en alerte de stock.")
 
 
 def menu():
@@ -59,11 +94,11 @@ def main():
             elif choix == "2":
                 afficher_produits(database.lister_produits(connexion))
             elif choix == "3":
-                pass  # TODO
+                choix_rechercher(connexion)
             elif choix == "4":
-                pass  # TODO : saisir la référence, la quantité avec saisir_entier, appeler metier.enregistrer_vente
+                choix_vente(connexion)
             elif choix == "5":
-                pass  # TODO
+                choix_alertes(connexion)
             elif choix == "6":
                 pass  # TODO
             elif choix == "0":

@@ -89,20 +89,26 @@ def _cle_recherche(texte):
 
 def modifier_quantite(connexion, produit_id, quantite):
     """Met à jour le stock d'un produit. Pas de commit()."""
-    # TODO (étape 6)
-    raise NotImplementedError
+    # Le nouveau stock est calculé par metier.py : ici on ne fait qu'écrire (RG5)
+    connexion.execute("UPDATE produits SET quantite = ? WHERE id = ?", (quantite, produit_id))
 
 
 def inserer_vente(connexion, produit_id, date_vente, quantite, prix_unitaire):
     """Insère une vente. Pas de commit()."""
-    # TODO (étape 6)
-    raise NotImplementedError
+    # prix_unitaire est recopié dans la vente : un changement de prix futur ne la modifie pas (RG10)
+    connexion.execute(
+        "INSERT INTO ventes (produit_id, date_vente, quantite, prix_unitaire) VALUES (?, ?, ?, ?)",
+        (produit_id, date_vente, quantite, prix_unitaire),
+    )
 
 
 def produits_en_alerte(connexion):
     """Produits dont quantite <= seuil_alerte (RG6), du plus faible stock au plus élevé."""
-    # TODO (étape 6)
-    raise NotImplementedError
+    # <= et non < : un stock égal au seuil doit déjà être recommandé (RG6).
+    # Tri secondaire par référence : ordre stable en cas d'égalité de stock.
+    return connexion.execute(
+        "SELECT * FROM produits WHERE quantite <= seuil_alerte ORDER BY quantite, reference"
+    ).fetchall()
 
 
 def chiffre_affaires_total(connexion):

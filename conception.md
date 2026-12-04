@@ -306,4 +306,75 @@ Notation : « Erreur » = lève `ErreurValidation` (le message doit être compr�
 
 ## 8. Pseudo-code de enregistrer_vente
 
-(étape 6, à compléter par le développeur)
+Signature du kit : `enregistrer_vente(connexion, reference, quantite)` → `(montant, nouveau_stock, alerte)`.
+Toutes les vérifications sont faites **avant** la première écriture : un refus ne laisse donc rien à annuler.
+
+```
+FONCTION enregistrer_vente(connexion, reference, quantite)
+
+    # --- 1. Vérifications sans base (les moins chères d'abord) ---
+    reference_propre <- reference nettoyée (strip) puis mise en MAJUSCULES   # « ref001 » -> « REF001 » (§6 point 1)
+    SI reference_propre est vide
+        LEVER ErreurMetier("référence manquante")
+    SI quantite n'est pas un int (bool exclu : True est un int) OU quantite <= 0   # RG4 : 0, -2, 2.5, True refusés
+        LEVER ErreurMetier("quantité invalide ({quantite}) : un entier supérieur à 0 est attendu")
+
+    # --- 2. Le produit existe-t-il ? (lecture seule) ---
+    produit <- database.trouver_par_reference(connexion, reference_propre)
+    SI produit est None                                                       # REF999
+        LEVER ErreurMetier("produit introuvable : {reference_propre}")
+    # Pourquoi avant le stock : sans produit, il n'y a pas de stock à comparer
+    # (produit["quantite"] planterait sur None au lieu d'un message clair).
+
+    # --- 3. Le stock suffit-il ? (RG4) ---
+    SI quantite > produit["quantite"]                                         # REF011 (stock 0), 1 000 000
+        LEVER ErreurMetier("Stock insuffisant : {stock} en stock, {quantite} demandé(s)")   # commence par le libellé PO (US4)
+    # quantite == stock est accepté : le stock tombe à 0 (REF004, 2 sur 2).
+
+    # --- 4. Calculs (en mémoire, rien n'est encore écrit) ---
+    prix_unitaire <- produit["prix"]                                          # RG10 : prix actuel, figé dans la vente
+    montant       <- arrondi(prix_unitaire × quantite, 2 décimales)           # au centime : 19,90 × 5 = 99,50
+    nouveau_stock <- produit["quantite"] - quantite                           # RG5
+    date_vente    <- date du jour au format AAAA-MM-JJ                        # calculée ici (§6 point 2)
+
+    # --- 5. Transaction : 2 écritures, 1 seul commit ---
+    # La transaction commence implicitement au premier INSERT (sqlite3).
+    ESSAYER
+        database.inserer_vente(connexion, produit["id"], date_vente, quantite, prix_unitaire)
+        database.modifier_quantite(connexion, produit["id"], nouveau_stock)
+        connexion.commit()                                                    # fin de la transaction : tout est validé
+    SI sqlite3.Error
+        connexion.rollback()                    # annule l'INSERT si l'UPDATE a échoué : pas de vente sans baisse de stock
+        RELANCER l'erreur                       # main.py l'attrape et affiche un message (docstring : « relancer »)
+
+    # --- 6. Alerte et retour ---
+    alerte <- nouveau_stock <= produit["seuil_alerte"]                        # RG6 : <= et non <
+    RETOURNER (montant, nouveau_stock, alerte)
+```
+
+Pourquoi cet ordre : du moins coûteux au plus coûteux (texte → lecture en base → comparaison), et
+**aucune écriture tant qu'un refus est possible**. Ainsi un refus (REF011, REF999, 0, -2, 1 000 000)
+laisse la base strictement inchangée sans même avoir besoin de `rollback()`. Le `rollback()` ne sert
+qu'au cas rare d'une erreur SQLite entre les deux écritures (ex. `CHECK` violé, base verrouillée).
+
+Valeurs connues après l'import (24 produits) : REF001 prix 19,90, stock 45, seuil 10 (40 > 10 → pas d'alerte) ;
+REF004 prix 329,99, stock 2, seuil 3 ; REF011 prix 59,00, stock 0, seuil 5 (lu dans `data/produits.csv`).
+
+| Cas (base fraîchement importée) | Résultat attendu |
+|---|---|
+| 5 × REF001 | accepté : montant 99,50 €, stock 45 → 40, pas d'alerte, 1 ligne dans `ventes` |
+| 1 × REF011 (stock 0) | refus `ErreurMetier` « Stock insuffisant », base inchangée |
+| 0 × REF001 | refus `ErreurMetier` (quantité doit être > 0), stock reste 45 |
+| -2 × REF001 | refus `ErreurMetier` (quantité doit être > 0), stock reste 45 |
+| 1 × REF999 | refus `ErreurMetier` « produit introuvable », base inchangée |
+| 1 000 000 × REF001 | refus `ErreurMetier` « Stock insuffisant », stock reste 45 |
+| 2 × REF004 (stock 2) | accepté : montant 659,98 €, stock 0, alerte vraie |
+| 1 × REF004 (stock 2) | accepté : montant 329,99 €, stock 1, alerte vraie |
+| 1 × « ref001 » (minuscules) | REF001 trouvé, vente acceptée (19,90 €, stock 44) |
+| référence vide (« » ou espaces) | refus `ErreurMetier` « référence manquante », base inchangée |
+| 2.5 ou True × REF001 | refus `ErreurMetier` (entier > 0 attendu), stock reste 45 |
+
+Décisions du Tech Lead (revue du pseudo-code, étape 6) :
+- **Q1** : contrôle défensif du type fusionné avec celui de la quantité (`int` exigé, `bool` exclu).
+- **Q2** : l'erreur `sqlite3` est relancée telle quelle après `rollback()` ; `main.py` l'attrape.
+- Messages construits avec les valeurs réelles ; le refus de stock commence par « Stock insuffisant » (US4).

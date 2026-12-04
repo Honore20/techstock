@@ -6,6 +6,9 @@ Règles :
 - c'est ICI (et seulement ici) que l'on valide en base avec connexion.commit(),
   ou que l'on annule avec connexion.rollback() en cas d'erreur.
 """
+import sqlite3
+from datetime import date
+
 import config
 import csv_service
 import database
@@ -109,8 +112,42 @@ def enregistrer_vente(connexion, reference, quantite):
     Retourne (montant, nouveau_stock, alerte) où alerte est un booléen (RG6).
     Lève ErreurMetier avec un message clair en cas de refus.
     """
-    # TODO (étape 6) – écrivez d'abord le pseudo-code sur papier !
-    raise NotImplementedError
+    # Toutes les vérifications AVANT la première écriture : un refus ne laisse rien à annuler
+    produit = _verifier_vente(connexion, reference, quantite)
+    prix_unitaire = produit["prix"]  # RG10 : prix actuel, figé dans la vente
+    montant = round(prix_unitaire * quantite, 2)  # arrondi au centime (19.90 * 5 = 99.5)
+    nouveau_stock = produit["quantite"] - quantite  # RG5
+    date_vente = date.today().isoformat()  # AAAA-MM-JJ, la vente est datée du jour
+    try:
+        # Deux écritures dans la même transaction (ouverte implicitement par l'INSERT)
+        database.inserer_vente(connexion, produit["id"], date_vente, quantite, prix_unitaire)
+        database.modifier_quantite(connexion, produit["id"], nouveau_stock)
+        connexion.commit()  # un seul commit : la vente et le stock sont validés ensemble
+    except sqlite3.Error:
+        # Pas de vente enregistrée sans baisse du stock : on annule tout, puis main.py affiche l'erreur
+        connexion.rollback()
+        raise
+    alerte = nouveau_stock <= produit["seuil_alerte"]  # RG6 : <= et non <
+    return montant, nouveau_stock, alerte
+
+
+def _verifier_vente(connexion, reference, quantite):
+    """Contrôles RG4 d'une vente ; retourne le produit (sqlite3.Row) ou lève ErreurMetier."""
+    # "ref001" doit trouver REF001 : on normalise avant de chercher (la base compare à l'identique)
+    reference_propre = (reference or "").strip().upper()
+    if not reference_propre:
+        raise ErreurMetier("référence manquante")
+    # bool exclu : True est un int pour Python, mais « vendre True unités » n'a pas de sens
+    if not isinstance(quantite, int) or isinstance(quantite, bool) or quantite <= 0:
+        raise ErreurMetier(f"quantité invalide ({quantite}) : un entier supérieur à 0 est attendu")
+    # Produit avant stock : sans produit, il n'y a pas de stock à comparer
+    produit = database.trouver_par_reference(connexion, reference_propre)
+    if produit is None:
+        raise ErreurMetier(f"produit introuvable : {reference_propre}")
+    if quantite > produit["quantite"]:
+        raise ErreurMetier(f"Stock insuffisant : {produit['quantite']} en stock, "
+                           f"{quantite} demandé(s)")
+    return produit
 
 
 def statistiques(connexion):
