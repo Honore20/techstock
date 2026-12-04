@@ -21,17 +21,13 @@ def lire_csv_verifie(chemin, colonnes):
     sont présentes dans l'en-tête. Sinon, lève ErreurMetier en nommant les colonnes
     manquantes. Retourne la liste des lignes.
     """
-    lignes = csv_service.lire_csv(chemin)
-    if not lignes:
-        # En-tête seul (ou fichier vide) : rien à importer, donc rien à vérifier
-        return lignes
-    # DictReader donne à chaque ligne les clés de l'en-tête : la 1re ligne suffit
-    entete = lignes[0].keys()
+    # On lit l'en-tête à part : il est vérifié même si le fichier n'a aucune ligne de données
+    entete = csv_service.lire_entete(chemin)
     manquantes = [colonne for colonne in colonnes if colonne not in entete]
     if manquantes:
         raise ErreurMetier(f"Fichier {chemin} : colonne(s) manquante(s) dans l'en-tête : "
                            f"{', '.join(manquantes)}")
-    return lignes
+    return csv_service.lire_csv(chemin)
 
 
 def importer_produits(connexion, chemin=config.CSV_PRODUITS):

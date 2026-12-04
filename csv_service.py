@@ -8,16 +8,36 @@ from pathlib import Path
 import config
 
 
+def _verifier_existence(chemin):
+    """Retourne le chemin en Path, ou lève FileNotFoundError s'il n'existe pas."""
+    chemin = Path(chemin)  # accepte un str ou un Path
+    if not chemin.is_file():
+        # Message en français avec le chemin : l'utilisateur sait quel fichier manque
+        raise FileNotFoundError(f"Fichier introuvable : {chemin}")
+    return chemin
+
+
+def lire_entete(chemin):
+    """Retourne la liste des noms de colonnes (1re ligne du CSV), sans lire les données.
+
+    Fichier vide (0 octet) : liste vide. Lève FileNotFoundError si le fichier n'existe pas.
+    """
+    chemin = _verifier_existence(chemin)
+    with open(chemin, encoding="utf-8", newline="") as fichier:
+        lecteur = csv.DictReader(fichier, delimiter=config.SEPARATEUR)
+        # fieldnames lit seulement la 1re ligne ; None si le fichier est vide
+        if lecteur.fieldnames is None:
+            return []
+        return list(lecteur.fieldnames)
+
+
 def lire_csv(chemin):
     """Lit un fichier CSV (séparateur config.SEPARATEUR, encodage UTF-8).
 
     Retourne une liste de dictionnaires (une entrée par ligne, clés = noms de colonnes).
     Lève FileNotFoundError avec un message clair si le fichier n'existe pas.
     """
-    chemin = Path(chemin)  # accepte un str ou un Path
-    if not chemin.is_file():
-        # Message en français avec le chemin : l'utilisateur sait quel fichier manque
-        raise FileNotFoundError(f"Fichier introuvable : {chemin}")
+    chemin = _verifier_existence(chemin)
     # encoding explicite : sous Windows le défaut n'est pas UTF-8 (accents cassés).
     # newline="" : demandé par le module csv pour gérer correctement les fins de ligne.
     # Les fichiers du kit n'ont pas de BOM, donc "utf-8" suffit.
