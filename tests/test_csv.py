@@ -84,7 +84,7 @@ def test_rob01_csv_avec_bom_excel_importe(tmp_path, connexion):
     """
     contenu = config.CSV_PRODUITS.read_text(encoding="utf-8")
     fichier = tmp_path / "produits_excel.csv"
-    fichier.write_text("﻿" + contenu, encoding="utf-8")
+    fichier.write_text("\ufeff" + contenu, encoding="utf-8")
     nb, rejets = metier.importer_produits(connexion, fichier)
     assert nb == 24
     assert len(rejets) == 8
