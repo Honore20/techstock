@@ -68,6 +68,15 @@ def choix_alertes(connexion):
         print("Aucun produit en alerte de stock.")
 
 
+def choix_statistiques(connexion):
+    """Choix 6 : affiche les indicateurs calculés par metier.statistiques."""
+    stats = metier.statistiques(connexion)
+    # :.2f affiche toujours 2 décimales (0 -> 0.00, 99.5 -> 99.50)
+    print(f"Produits : {stats['nb_produits']} | "
+          f"Valeur du stock : {stats['valeur_stock']:.2f} € | "
+          f"CA : {stats['ca_total']:.2f} € | Alertes : {stats['alertes']}")
+
+
 def choix_importer_ventes(connexion):
     """Choix 7 : importe ventes.csv (RG9 : le stock ne bouge pas, RG12 : remplace l'historique)."""
     nb_importees, rejets = metier.importer_ventes(connexion)
@@ -149,7 +158,7 @@ def main():
             elif choix == "5":
                 choix_alertes(connexion)
             elif choix == "6":
-                pass  # TODO
+                choix_statistiques(connexion)
             elif choix == "7":
                 choix_importer_ventes(connexion)
             elif choix == "8":

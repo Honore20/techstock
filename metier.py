@@ -165,8 +165,14 @@ def statistiques(connexion):
     Socle : {"nb_produits", "valeur_stock", "ca_total", "alertes"}
     Bonus : ajouter "ca_par_categorie" et "top_produits".
     """
-    # TODO (étape 7)
-    raise NotImplementedError
+    # Simple lecture : aucune écriture, donc ni commit() ni rollback()
+    return {
+        # len() de fonctions existantes : pas de requête en double à maintenir
+        "nb_produits": len(database.lister_produits(connexion)),
+        "valeur_stock": database.valeur_stock(connexion),
+        "ca_total": database.chiffre_affaires_total(connexion),
+        "alertes": len(database.produits_en_alerte(connexion)),  # RG6
+    }
 
 
 # ---------------------------------------------------------------- BONUS

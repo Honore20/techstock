@@ -129,14 +129,23 @@ def produits_en_alerte(connexion):
 
 def chiffre_affaires_total(connexion):
     """Somme de quantite * prix_unitaire sur toutes les ventes (0 s'il n'y en a aucune)."""
-    # TODO (étape 7)
-    raise NotImplementedError
+    # RG10 : prix_unitaire = prix figé au moment de la vente (pas produits.prix, qui peut changer).
+    # ROUND en SQL plutôt que round() en Python : la base renvoie directement le montant au
+    # centime (pas de 2916.3899999), et la même règle sert à chaque appelant.
+    # SUM() sur zéro ligne renvoie NULL (None en Python) : COALESCE le remplace par 0.
+    ligne = connexion.execute(
+        "SELECT COALESCE(ROUND(SUM(quantite * prix_unitaire), 2), 0) AS ca FROM ventes"
+    ).fetchone()
+    return ligne["ca"]
 
 
 def valeur_stock(connexion):
     """Somme de prix * quantite sur tous les produits."""
-    # TODO (étape 7)
-    raise NotImplementedError
+    # Même choix que le CA : arrondi au centime en SQL, et 0 (pas None) si la base est vide
+    ligne = connexion.execute(
+        "SELECT COALESCE(ROUND(SUM(prix * quantite), 2), 0) AS valeur FROM produits"
+    ).fetchone()
+    return ligne["valeur"]
 
 
 # ---------------------------------------------------------------- BONUS
