@@ -44,6 +44,17 @@ def importer_produits(connexion, chemin=config.CSV_PRODUITS):
     Retourne (nombre_de_produits_importes, liste_des_rejets).
     """
     lignes = lire_csv_verifie(chemin, config.COLONNES_PRODUITS)
+    nb_importes, rejets = _importer_lignes_produits(connexion, lignes)
+    # Toujours réécrit, même vide : le gérant ne lit pas un ancien rapport par erreur
+    colonnes_rejets = ["ligne"] + config.COLONNES_PRODUITS + ["erreur"]
+    csv_service.ecrire_csv(config.EXPORT_DIR / "rejets_produits.csv", rejets, colonnes_rejets)
+    # Un seul commit : tous les produits valides sont enregistrés ensemble
+    connexion.commit()
+    return nb_importes, rejets
+
+
+def _importer_lignes_produits(connexion, lignes):
+    """Valide et insère chaque ligne (sans commit). Retourne (nombre_importes, rejets)."""
     references_vues = set()  # RG1 : une référence n'est importée qu'une fois
     nb_importes = 0
     rejets = []
@@ -58,11 +69,8 @@ def importer_produits(connexion, chemin=config.CSV_PRODUITS):
             rejets.append(_creer_rejet(numero, ligne, erreur))
             continue
         references_vues.add(produit["reference"])
-        # TODO étape 5 : insérer en base et commit()
+        database.inserer_produit(connexion, produit)
         nb_importes += 1
-    # Toujours réécrit, même vide : le gérant ne lit pas un ancien rapport par erreur
-    colonnes_rejets = ["ligne"] + config.COLONNES_PRODUITS + ["erreur"]
-    csv_service.ecrire_csv(config.EXPORT_DIR / "rejets_produits.csv", rejets, colonnes_rejets)
     return nb_importes, rejets
 
 
@@ -84,8 +92,16 @@ def reinitialiser_et_importer(connexion, chemin_produits=config.CSV_PRODUITS):
     BONUS : ajoutez un paramètre chemin_ventes=config.CSV_VENTES et réimportez aussi
     l'historique des ventes dans la même transaction.
     """
-    # TODO (étape 5)
-    raise NotImplementedError
+    # Lecture AVANT de vider : fichier absent ou mal formé => exception, base intacte
+    lire_csv_verifie(chemin_produits, config.COLONNES_PRODUITS)
+    try:
+        # Le DELETE ouvre une transaction qui ne se termine qu'au commit() de importer_produits
+        database.vider_tables(connexion)
+        return importer_produits(connexion, chemin_produits)
+    except Exception:
+        # Toute erreur (disque, SQL...) annule aussi le vidage, puis on la remonte au menu
+        connexion.rollback()
+        raise
 
 
 def enregistrer_vente(connexion, reference, quantite):

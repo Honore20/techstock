@@ -16,8 +16,14 @@ from metier import ErreurMetier
 
 def afficher_produits(produits):
     """Affiche une liste de produits sous forme de tableau aligné (f-strings)."""
-    # TODO (étape 8) – ex. f"{p['reference']:<8}{p['nom']:<30}{p['prix']:>9.2f}"
-    raise NotImplementedError
+    # Version simple de l'étape 5, reprise à l'étape 8.
+    # :<n aligne à gauche (texte), :>n à droite (nombres) sur n caractères.
+    print(f"{'Réf.':<8}{'Nom':<32}{'Catégorie':<14}{'Prix':>9}{'Qté':>6}")
+    print("-" * 69)
+    for p in produits:
+        print(f"{p['reference']:<8}{p['nom'][:31]:<32}{p['categorie']:<14}"
+              f"{p['prix']:>9.2f}{p['quantite']:>6}")
+    print(f"{len(produits)} produit(s).")
 
 
 def saisir_entier(message):
@@ -47,9 +53,11 @@ def main():
         choix = menu()
         try:
             if choix == "1":
-                pass  # TODO : metier.reinitialiser_et_importer, puis afficher le bilan (importés / rejetés)
+                nb_importes, rejets = metier.reinitialiser_et_importer(connexion)
+                print(f"Produits : {nb_importes} importés, {len(rejets)} rejetés. "
+                      f"-> détail dans exports/rejets_produits.csv")
             elif choix == "2":
-                pass  # TODO
+                afficher_produits(database.lister_produits(connexion))
             elif choix == "3":
                 pass  # TODO
             elif choix == "4":

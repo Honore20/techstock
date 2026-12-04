@@ -1,17 +1,25 @@
 -- Couche STOCKAGE – script de création de la base TechStock.
 -- Exécuté par database.initialiser_base() : la base se recrée toute seule.
--- TODO (étape 5) : écrire les deux tables à partir du dictionnaire de données
--- (support, section 3.5). N'oubliez aucune contrainte : PRIMARY KEY, NOT NULL,
--- UNIQUE, CHECK, DEFAULT, REFERENCES.
+-- IF NOT EXISTS : le script peut être relancé à chaque démarrage sans erreur
+-- et sans effacer les données déjà présentes.
 
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS produits (
-    id INTEGER PRIMARY KEY AUTOINCREMENT
-    -- TODO : reference, nom, categorie, prix, quantite, seuil_alerte, fournisseur
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reference TEXT NOT NULL UNIQUE,                    -- RG1 : pas de doublon, même par erreur de code
+    nom TEXT NOT NULL,
+    categorie TEXT NOT NULL,
+    prix REAL NOT NULL CHECK (prix >= 0),              -- RG2 : filet de sécurité si Python laisse passer
+    quantite INTEGER NOT NULL CHECK (quantite >= 0),   -- RG2 / RG4 : le stock ne devient jamais négatif
+    seuil_alerte INTEGER NOT NULL DEFAULT 5 CHECK (seuil_alerte >= 0),  -- RG3, RG6
+    fournisseur TEXT                                   -- RG3 : "Inconnu" fourni par la validation
 );
 
 CREATE TABLE IF NOT EXISTS ventes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT
-    -- TODO : produit_id (clé étrangère), date_vente, quantite, prix_unitaire
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    produit_id INTEGER NOT NULL REFERENCES produits(id),  -- une vente concerne un produit existant (RG7)
+    date_vente TEXT NOT NULL,                              -- format AAAA-MM-JJ
+    quantite INTEGER NOT NULL CHECK (quantite > 0),        -- RG4 : on ne vend pas 0 article
+    prix_unitaire REAL NOT NULL CHECK (prix_unitaire >= 0) -- RG10 : prix figé au moment de la vente
 );

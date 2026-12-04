@@ -10,6 +10,7 @@ Règles :
 import sqlite3
 
 import config
+from validation import sans_accents
 
 
 def get_connexion(db_path=None):
@@ -17,38 +18,52 @@ def get_connexion(db_path=None):
 
     Active row_factory = sqlite3.Row et PRAGMA foreign_keys = ON. Retourne la connexion.
     """
-    # TODO (étape 5)
-    raise NotImplementedError
+    if db_path is None:
+        db_path = config.DB_PATH
+    connexion = sqlite3.connect(db_path)
+    # sqlite3.Row : on lit les colonnes par leur nom (produit["prix"]) plutôt que par position
+    connexion.row_factory = sqlite3.Row
+    # SQLite ignore les clés étrangères par défaut : il faut l'activer à chaque connexion
+    connexion.execute("PRAGMA foreign_keys = ON")
+    return connexion
 
 
 def initialiser_base(connexion):
     """Lit config.SCHEMA_PATH et exécute le script (executescript)."""
-    # TODO (étape 5)
-    raise NotImplementedError
+    # encoding explicite : sous Windows, l'encodage par défaut n'est pas UTF-8
+    with open(config.SCHEMA_PATH, encoding="utf-8") as fichier:
+        script = fichier.read()
+    connexion.executescript(script)
 
 
 def vider_tables(connexion):
     """Supprime toutes les ventes puis tous les produits (pourquoi dans cet ordre ?). Pas de commit()."""
-    # TODO (étape 5)
-    raise NotImplementedError
+    # Les ventes d'abord : elles référencent les produits (clé étrangère),
+    # supprimer un produit encore vendu serait refusé par SQLite.
+    connexion.execute("DELETE FROM ventes")
+    connexion.execute("DELETE FROM produits")
 
 
 def inserer_produit(connexion, produit):
     """Insère un produit (dict propre issu de valider_produit). Retourne l'id créé. Pas de commit()."""
-    # TODO (étape 5)
-    raise NotImplementedError
+    # Paramètres nommés (:reference...) : pris dans le dict, jamais concaténés (injection SQL)
+    curseur = connexion.execute(
+        "INSERT INTO produits (reference, nom, categorie, prix, quantite, seuil_alerte, fournisseur) "
+        "VALUES (:reference, :nom, :categorie, :prix, :quantite, :seuil_alerte, :fournisseur)",
+        produit,
+    )
+    return curseur.lastrowid
 
 
 def lister_produits(connexion):
     """Retourne tous les produits triés par référence."""
-    # TODO (étape 5)
-    raise NotImplementedError
+    return connexion.execute("SELECT * FROM produits ORDER BY reference").fetchall()
 
 
 def trouver_par_reference(connexion, reference):
     """Retourne le produit (sqlite3.Row) ou None."""
-    # TODO (étape 5)
-    raise NotImplementedError
+    curseur = connexion.execute("SELECT * FROM produits WHERE reference = ?", (reference,))
+    return curseur.fetchone()  # None si aucune ligne
 
 
 def rechercher_produits(connexion, mot_cle):
@@ -59,8 +74,17 @@ def rechercher_produits(connexion, mot_cle):
     Piège : LIKE de SQLite n'ignore la casse que pour les lettres sans accent.
     Piste : récupérer les produits puis filtrer en Python avec .casefold().
     """
-    # TODO (étape 5)
-    raise NotImplementedError
+    produits = connexion.execute("SELECT * FROM produits ORDER BY nom").fetchall()
+    # sans_accents (validation.py) en plus de casefold() : "ecran" trouve aussi "Écran",
+    # et on réutilise la même normalisation que pour les catégories (pas de duplication).
+    cle = _cle_recherche(mot_cle)
+    return [p for p in produits
+            if cle in _cle_recherche(p["nom"]) or cle in _cle_recherche(p["categorie"])]
+
+
+def _cle_recherche(texte):
+    """Texte comparable : sans accents, sans espaces autour, casse ignorée."""
+    return sans_accents(texte).casefold()
 
 
 def modifier_quantite(connexion, produit_id, quantite):
