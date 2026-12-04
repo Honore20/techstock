@@ -7,6 +7,14 @@ from pathlib import Path
 
 import config
 
+# Lecture en "utf-8-sig" : Excel ajoute un BOM au début des « CSV UTF-8 » qu'il
+# enregistre ; avec "utf-8" ce BOM (caractère invisible U+FEFF) resterait collé
+# au 1er nom de colonne (« reference » devient introuvable). "utf-8-sig" retire
+# le BOM s'il existe et lit aussi les fichiers sans BOM.
+# L'écriture reste en "utf-8" : pas de BOM ajouté à nos exports.
+ENCODAGE_LECTURE = "utf-8-sig"
+ENCODAGE_ECRITURE = "utf-8"
+
 
 def _verifier_existence(chemin):
     """Retourne le chemin en Path, ou lève FileNotFoundError s'il n'existe pas."""
@@ -23,7 +31,7 @@ def lire_entete(chemin):
     Fichier vide (0 octet) : liste vide. Lève FileNotFoundError si le fichier n'existe pas.
     """
     chemin = _verifier_existence(chemin)
-    with open(chemin, encoding="utf-8", newline="") as fichier:
+    with open(chemin, encoding=ENCODAGE_LECTURE, newline="") as fichier:
         lecteur = csv.DictReader(fichier, delimiter=config.SEPARATEUR)
         # fieldnames lit seulement la 1re ligne ; None si le fichier est vide
         if lecteur.fieldnames is None:
@@ -40,8 +48,8 @@ def lire_csv(chemin):
     chemin = _verifier_existence(chemin)
     # encoding explicite : sous Windows le défaut n'est pas UTF-8 (accents cassés).
     # newline="" : demandé par le module csv pour gérer correctement les fins de ligne.
-    # Les fichiers du kit n'ont pas de BOM, donc "utf-8" suffit.
-    with open(chemin, encoding="utf-8", newline="") as fichier:
+    # ENCODAGE_LECTURE ("utf-8-sig") : accepte les CSV avec ou sans BOM (Excel).
+    with open(chemin, encoding=ENCODAGE_LECTURE, newline="") as fichier:
         lecteur = csv.DictReader(fichier, delimiter=config.SEPARATEUR)
         return list(lecteur)
 
@@ -57,7 +65,7 @@ def ecrire_csv(chemin, lignes, colonnes):
     chemin = Path(chemin)
     # Crée exports/ (ou tout autre dossier) au premier export, sans erreur s'il existe
     chemin.parent.mkdir(parents=True, exist_ok=True)
-    with open(chemin, "w", encoding="utf-8", newline="") as fichier:
+    with open(chemin, "w", encoding=ENCODAGE_ECRITURE, newline="") as fichier:
         # extrasaction="ignore" : une ligne peut contenir des clés en plus
         # (ex. numéro de ligne interne) sans faire planter l'écriture
         ecrivain = csv.DictWriter(fichier, fieldnames=colonnes,
